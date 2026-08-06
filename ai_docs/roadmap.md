@@ -31,9 +31,12 @@ and drags the plumbing it actually needs behind it.
 
 **The numbers below are positions, not reservations.** A unit's actual key comes from the directory
 listing in `ai_docs/` when the work starts — `.claude/skills/rpiv/SKILL.md` takes the highest existing
-key and adds one. The two agree today because nothing has been skipped, and **TM-007 is the one that
-might be**: if the UI is deferred, the next unit created is `TM-007`, and everything below shifts up by
-one. Follow the directory, not this list, and renumber here when it happens.
+key and adds one. The two agree today because nothing has been skipped, and **TM-008, the UI, is the
+one that might be**: if it is deferred, the next unit created takes its key and everything below
+shifts up by one. Follow the directory, not this list, and renumber here when it happens.
+
+That is not hypothetical — it has already happened once. TM-007 was the React UI until the Scalar
+documentation gap was measured and took the slot ahead of it.
 
 ### TM-001 — Foundation ✅ done
 
@@ -95,7 +98,7 @@ tests.
 **It added two endpoints the roadmap did not name**, because without them the exit criterion was
 unmeetable — after auth ships, login, dev-token, `/health` and `/alive` are all still anonymous, so
 there was nothing for a token to open. `GET /api/v1/auth/me` proves `sub` survives the round trip;
-`GET /api/v1/users` was already in the endpoint map, puts a real query behind auth, and feeds TM-007's
+`GET /api/v1/users` was already in the endpoint map, puts a real query behind auth, and feeds TM-008's
 switcher.
 
 Its real yield was three defects that **no amount of reading would have found**, two of them caught
@@ -198,7 +201,56 @@ for it. Lessons are in [coding-standards.md](../docs/coding-standards.md) — in
 that cost twenty minutes, that a `.ps1` local cannot differ from a parameter by case alone —
 [architecture.md](../docs/architecture.md) and [testing-guide.md](../docs/testing-guide.md).
 
-### TM-007 — React UI
+### TM-007 — Publish the API documentation Scalar renders
+
+**The Scalar page is currently blank of prose, and every `///` comment in this repository is dead
+text.** Measured on TM-006's own endpoints, not inferred: `/openapi/v1.json` is 21,913 bytes and
+contains no operation `summary`, no `description`, no schema descriptions, and no parameter
+descriptions. None of the phrases written into those comments — `Searches issues`, `unassigned`,
+`subtree` — appear anywhere in it.
+
+That matters more here than in most repositories. `CLAUDE.md` lists Scalar in its commands block and
+[architecture.md](../docs/architecture.md) makes it the API browser the POC is demonstrated through, so
+this is a headline surface serving bare paths.
+
+Three findings, each measured by changing one thing and re-reading the served document:
+
+- **`GenerateDocumentationFile` is unset in every project**, so the compiler emits no doc file for the
+  OpenAPI generator to read. It has to go on **`WebApi` and `Application` both** — the former carries
+  the operations, the latter the request and response records. Enabling only `WebApi` yields schema
+  prose and no operation prose, which looks complete and is not.
+- **A handler must be at least `internal`.** With the switch on and handlers left `private static`,
+  schema and parameter descriptions publish and operation prose still does not. `internal` is enough —
+  confirmed by reading the generator's own emitted source rather than by guessing — so the convention
+  moves one step, and that `.csproj` already uses `InternalsVisibleTo`.
+- **`<summary>` becomes the operation's one-line label; `<remarks>` becomes its description.** So prose
+  packed into `<summary>` renders as a single enormous label above an empty body. One line in
+  `<summary>`, everything else in `<remarks>`.
+
+Also on the page and wrong today: six of the nine search parameters have no `<param>` and render blank;
+parameters advertise as `Q`, `Type`, `Status` from the property names while every document says
+`?q=&type=&status=`, which only `[FromQuery(Name = "q")]` reconciles; and `<para>` indentation leaks
+into the description as leading whitespace.
+
+**The editorial half is the real work, and it is not mechanical.** Turning the switch on publishes
+whatever the comments currently say — including rationale written when nobody could read it.
+`IssueQuery`'s remarks explain `Enum.TryParse` internals: useful to a maintainer, noise to a consumer.
+So every `///` that the document reaches gets sorted by audience — consumer-facing prose stays in
+`<remarks>`, maintainer rationale moves to a `//` comment — which is a new rule for
+[coding-standards.md](../docs/coding-standards.md) § Comments, whose current guidance predates anything
+actually publishing.
+
+Ends when: every endpoint in the map carries a `summary` and a `description` in `/openapi/v1.json`,
+every query parameter carries a description, and **a test asserts it** — the switch is one line in a
+`.csproj` and would otherwise go out again silently, which is the whole failure mode this unit exists
+to close.
+
+**Out:** `Domain` and `Infrastructure`, since no type of theirs reaches the document, so enabling them
+would ship XML nobody reads. `CS1591` gets suppressed in the two projects that are enabled — it wants a
+comment on every public member, which for `int? StoryPoints` can only be restatement, and
+[coding-standards.md](../docs/coding-standards.md) forbids exactly that.
+
+### TM-008 — React UI
 
 Vite, the four screens from `mockups/`, the design tokens lifted from `styles.css`, the auth flow
 including sign out and the dev-only user switcher, and cross-column drag as a plain status transition.
@@ -207,9 +259,10 @@ including sign out and the dev-only user switcher, and cross-column drag as a pl
 
 **Reassess before starting.** The backend is the stated focus, and a UI adds a toolchain and a second
 test tier. If the API is demonstrable through Scalar and the mockups, this may be worth deferring
-indefinitely — that is a real option, not a failure.
+indefinitely — that is a real option, not a failure. TM-007 makes that option stronger, not weaker: a
+documented Scalar page is most of what a UI would have demonstrated.
 
-### TM-008 — End-to-end verification
+### TM-009 — End-to-end verification
 
 The first unit whose subject is the **system rather than a feature**. Every unit so far proved its own
 queries against real Postgres, which is what `scripts/verify.ps1` is for. Three things no single unit
@@ -227,21 +280,31 @@ could cover, because each one only becomes checkable once the others exist:
   a value that survives a single request but not a sequence is invisible to all of them. It belongs in
   `_probe.ps1` beside `Test-KeyContinuity`, for the reason those functions exist — a row in the probe
   table cannot express a chain.
-- **A docs sweep against the built system.** Every command in `docs/` run, every endpoint in the map
-  probed, every claim checked. This is the highest-yield item and it is not speculation: TM-002 found
-  four broken contracts `docs/` described, TM-003 another four, TM-004 three more. **Three of six units
-  found documentation that could not have worked.** Nothing has ever checked all of it at once.
+- **A docs sweep against the built system, across all three surfaces documentation lives on.** This is
+  the highest-yield item and it is not speculation: TM-002 found four broken contracts `docs/`
+  described, TM-003 another four, TM-004 three more. **Three of six units found documentation that
+  could not have worked**, and TM-007 found a fourth kind. Nothing has ever checked all of it at once.
+  - **`docs/`** — every command run, every endpoint in the map probed, every claim checked.
+  - **The Scalar page** — every endpoint still carrying a `summary` and a `description`, every
+    parameter still described, prose still in `<remarks>` rather than swelling a `<summary>`. TM-007
+    establishes this and leaves a test behind; the sweep is what catches it having rotted since, which
+    a test asserting mere presence cannot.
+  - **Inline `//` comments** — read for accuracy, not for style. A comment stating a constraint the
+    code no longer has is worse than no comment, because it is trusted, and nothing in the toolchain
+    can see it. `coding-standards.md` § Comments says a comment earns its place by stating something
+    invisible at that line; this is where that claim gets audited against six units of accumulated
+    prose.
 
 Ends when: a clone with no prior state boots and answers `/health`; the journey completes with each
-step consuming the previous step's output; and every command and endpoint in `docs/` has been executed
-rather than read.
+step consuming the previous step's output; and every command, endpoint, published description and
+inline claim has been checked against what the code actually does rather than read.
 
 **Out:** load testing, failure injection, anything under production hardening — those are
 [architecture.md](../docs/architecture.md) non-goals, and findings there would be things you then decide
 not to fix.
 
-**Not dependent on TM-007.** If the UI is deferred, this unit runs against the API alone and loses
-nothing but the UI half of the journey. Do not let a deferred TM-007 block it.
+**Not dependent on TM-008.** If the UI is deferred, this unit runs against the API alone and loses
+nothing but the UI half of the journey. Do not let a deferred TM-008 block it.
 
 **On the docs sweep and unbuilt features:** `docs/` is allowed to describe a feature ahead of its
 implementation, and which parts are still specification is recorded here and nowhere else —
@@ -249,7 +312,7 @@ implementation, and which parts are still specification is recorded here and now
 *implemented* claim is true and that every unimplemented one is listed in this file. A claim that is
 neither is the finding.
 
-## The live demo slice — TM-009 Comments, then TM-010 Labels
+## The live demo slice — TM-010 Comments, then TM-011 Labels
 
 **Not scheduled. Do not implement either without being asked.** They are held back so the workflow can
 be shown end to end on a real feature rather than narrated. They carry numbers and scope here so a demo
@@ -259,7 +322,7 @@ for — and numbering them does not schedule them.
 Both are specified in [architecture.md](../docs/architecture.md), which stays the authority on the
 entities and endpoints. What follows is scope, not design.
 
-### TM-009 — Comments
+### TM-010 — Comments
 
 `Comment`, `ICommentRepository`, `CommentService`, and the four endpoints already in the map:
 `GET`/`POST /issues/{key}/comments`, `PATCH`/`DELETE /comments/{id}`. One clean pass through four
@@ -278,7 +341,7 @@ mechanical.
 
 **Out:** threading, mentions, reactions, edit history. A comment has one author and one body.
 
-### TM-010 — Labels
+### TM-011 — Labels
 
 `Label`, the `IssueLabel` join table, `GET /labels`, and the `label` filter on `GET /issues` — which
 TM-006 shipped as a documented parameter with no producer, so this is where it acquires one.
@@ -336,7 +399,7 @@ already says is how the two drift apart.
 - **The `label` filter is listed on `GET /issues` and has no producer**, in the same spirit as `403` and
   `422` above — but it differs in one way worth knowing: an unknown query parameter is **discarded**
   rather than refused, so `?label=bug` returns *unfiltered* results instead of a `400`. It acquires a
-  producer in TM-010. `verify.ps1` probes the current behaviour, so the gap is observed rather than
+  producer in TM-011. `verify.ps1` probes the current behaviour, so the gap is observed rather than
   assumed — and that probe is what will fail, correctly, on the day Labels ships.
 - **`CustomWebApplicationFactory` is complete for every repository that exists.** TM-005 added mocks for
   `IIssueRepository`, `IProjectRepository`, `IActivityRepository` and `IUnitOfWork`, a
@@ -356,7 +419,7 @@ already says is how the two drift apart.
   is a gap to fill today: `403` cannot occur because authentication is the entire boundary, and `422`
   cannot because every boundary rejection answers `400`. Seeing either from this API now means
   something was added without that list being updated. **`403` has one known future producer** —
-  author-only comment editing, in TM-009, which is the unit that has to settle whether a non-author's
+  author-only comment editing, in TM-010, which is the unit that has to settle whether a non-author's
   edit answers `403` or `404` and reconcile § Contracts in the same commit. `422` has none, ever.
 - **`scripts/verify.ps1` accumulates issues, on purpose.** Each run creates about eight — one probe,
   five in the concurrency burst, two in the key-continuity check — so `TM-13` onward grows across runs
