@@ -33,15 +33,22 @@ and drags the plumbing it actually needs behind it.
 
 Docs, `CLAUDE.md`, `.claude/` config, HTML mockups. No runtime. Committed `0e100a3`.
 
-### TM-002 — Solution scaffold and compose
+### TM-002 — Solution scaffold and compose ✅ done
 
 Four projects with the dependency direction enforced by project references, `Directory.Packages.props`
-for central package management, `docker-compose.yml` with `db` / `api` / `dashboard`, the `scripts/`
-set, `.editorconfig`, CSharpier and Prettier wired to the format hook.
+for central package management, `docker-compose.yml` with `db` / `api` / `dashboard`, six of the seven
+scripts, `.editorconfig`, CSharpier and Prettier wired to the format hook.
 
-Ends when: `scripts/up.ps1` brings up three healthy containers and `/health` answers.
+Ended as specified: a cold `scripts/up.ps1` brings up three healthy containers and `/health` answers
+`{"status":"Healthy","checks":{}}`. Nine tests across all four tiers.
 
-**Out:** any entity, any endpoint beyond health. This unit is proving the machine turns over.
+Its real yield was elsewhere. **Every hook and script contract TM-001 wrote had never been executed**,
+and four were broken: all three hooks invoked `pwsh`, which a stock Windows box does not have, so they
+had been silently dead; `dotnet new sln` now defaults to `.slnx`, which the build gate would have
+skipped while reporting success; the gate wrote its diagnosis to stdout, which a blocking hook
+discards; and non-ASCII in a `.ps1` breaks PowerShell 5.1's parser at a line that looks innocent. The
+lessons are in [coding-standards.md](../docs/coding-standards.md),
+[development-guide.md](../docs/development-guide.md) and [ops-runbook.md](../docs/ops-runbook.md).
 
 ### TM-003 — Persistence, seeding, and observability
 
@@ -111,9 +118,33 @@ EF migration. Specified in [architecture.md](../docs/architecture.md).
 
 ## Notes carried forward
 
-- **`.claude/agents/code-reviewer.md` did not resolve as a `subagent_type` in the session that
-  created it.** Confirm it resolves at the start of TM-002; the `code-review` skill depends on it.
-- **The `/health` JSON shape and the five startup log lines in the docs are specifications, not
-  observations.** TM-003 implements them, and should correct the docs if reality differs.
-- **Every script contract in `development-guide.md` is unproven** until TM-002 writes the scripts.
-  Exit codes matter — the hooks branch on them.
+This is the **single** place recording which documented behaviour is still specification rather than
+observation. `CLAUDE.md` sends every session here before it starts a unit, so status lives here and
+nowhere else — `docs/` carries no status markers, deliberately. Seven files repeating what one file
+already says is how the two drift apart.
+
+- **`code-reviewer` resolves as a `subagent_type`.** Confirmed in TM-002. Note retired.
+- **Script contracts are proven for the six scripts that exist.** Exit codes were measured directly
+  rather than through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes
+  every reading look like 0 — and both failure paths were exercised: a served-but-wrong status, and
+  nothing listening at all. Two contracts are still open:
+  - `scripts/token.ps1` **does not exist**. TM-004 writes it, together with the dev-token line in
+    `up.ps1`'s output. Its contract is already tabled in `development-guide.md`, and
+    `.claude/skills/run-and-verify/SKILL.md` calls it in an example.
+  - `scripts/migrate.ps1` exists but **cannot succeed** until TM-003 adds a `DbContext` and
+    `Microsoft.EntityFrameworkCore.Design`. Verified only that it fails with EF's own diagnostic and a
+    non-zero exit, which is its documented behaviour for an EF error.
+- **Still specification, not observation:**
+  - `/health`'s three checks. The response *shape* shipped in TM-002 and is pinned by a unit test, but
+    `checks` is empty; TM-003 adds `database`, `migrations`, `seed` into it.
+  - The five staged startup lines in `ops-runbook.md`. The boot log is currently the ASP.NET default.
+  - `Logging__EfSql`, the rolling file sink, and OTLP reaching the dashboard — all TM-003. The `logs/`
+    bind mount is already proven writable by the non-root container user, so that much is settled.
+  - `CustomWebApplicationFactory`'s mock repository properties and `IntegrationTestBase`'s
+    `AuthorizedClient` / `UnauthorizedClient` as drawn in `testing-guide.md`. The factory currently
+    sets only the environment: mocks arrive with repositories (TM-003), tokens with auth (TM-004).
+- **PowerShell 7 is untested.** The scripts avoid 7-only syntax on purpose, but no machine here has
+  `pwsh`, so that is a claim from reading rather than an observation. Worth one real run if a 7.x box
+  ever appears.
+- **A unit's own commit hash cannot be recorded in that commit.** TM-001's entry cites one because a
+  later commit added it. `git log --grep TM-002` is the reliable way to find a unit's work.

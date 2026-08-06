@@ -63,7 +63,7 @@ If `verify.ps1` fails on a query, the diagnostic is `Logging__EfSql=true` — se
 ## 6. Review and document
 
 - Invoke the `code-review` skill — two passes, both mandatory.
-- Update the affected `docs/` pages **in the same commit**. A new endpoint changes the endpoint map in `architecture.md`; a new rule changes its section.
+- **Note** which `docs/` pages this slice falsified — a new endpoint changes the endpoint map in `architecture.md`; a new rule changes its section. Do **not** edit them here. The doc sweep happens once, in the commit that closes the unit of work, and a slice is rarely the whole unit. → `CLAUDE.md` rule 7, [rpiv-workflow.md](../../../docs/rpiv-workflow.md)
 
 ## Common mistakes in this repo
 

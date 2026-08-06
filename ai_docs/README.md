@@ -19,7 +19,7 @@ ai_docs/
   TM-001-foundation/
     design.md          Research + Plan, merged — this unit had no prior code to research
     validation.md      written once the work is verified
-  TM-002-<slug>/
+  TM-###-<slug>/
     research.md
     plan.md
     validation.md
@@ -58,6 +58,12 @@ are mistakes.
 
 ## Current state
 
-`TM-001-foundation` — the docs-and-config scaffold. Docs-only, so it has no runtime to smoke; its
+`TM-001-foundation` — the docs-and-config scaffold. Docs-only, so it had no runtime to smoke; its
 `validation.md` records the review passes instead of `scripts/verify.ps1` output. The carve-out is
 stated in [rpiv-workflow.md](../docs/rpiv-workflow.md).
+
+`TM-002-solution-scaffold` — the solution, compose stack, and `scripts/` set. The first unit with a
+runtime, so the first whose validation rests on probe output rather than a documentation review. It is
+also the unit that established that **every script and hook contract TM-001 wrote had never once been
+executed**, four of them broken. Those lessons now live in `docs/`; what is still unproven is listed in
+[roadmap.md](roadmap.md) § Notes carried forward.

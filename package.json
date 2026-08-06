@@ -1,0 +1,7 @@
+{
+  "name": "ticketmanager",
+  "private": true,
+  "devDependencies": {
+    "prettier": "3.9.6"
+  }
+}

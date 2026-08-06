@@ -1,0 +1,4 @@
+# Illustrative fragments rather than compilable files, so CSharpier fails on them. The
+# format hook skips this directory too, but that only covers single-file hook runs —
+# scripts/format.ps1 walks the whole repository and needs the rule here.
+docs/snippets/

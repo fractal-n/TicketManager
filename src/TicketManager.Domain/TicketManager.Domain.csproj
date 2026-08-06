@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Deliberately no PackageReference and no ProjectReference. That emptiness is what makes the
+       dependency direction structural rather than conventional: this layer cannot reach the ones
+       above it because it has nothing to reach them with. Adding either breaks hard rule 4. -->
+</Project>

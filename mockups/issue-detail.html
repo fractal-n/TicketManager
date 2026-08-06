@@ -9,8 +9,8 @@
   <body>
     <div class="mock-banner">
       Static mockup — no backend. Maps to <code>GET /api/v1/issues/TM-7</code>,
-      <code>GET /api/v1/issues/TM-7/activity</code>. The two hatched panels below map to
-      endpoints that are <strong>deliberately not implemented</strong>.
+      <code>GET /api/v1/issues/TM-7/activity</code>. The two hatched panels below map to endpoints
+      that are <strong>deliberately not implemented</strong>.
     </div>
 
     <div class="app">
@@ -43,8 +43,8 @@
               <span class="avatar">CD</span> Carol Diaz
             </a>
             <p class="menu-note">
-              <code>GET /auth/dev-token?email=</code> — Development only; the route does not
-              exist elsewhere.
+              <code>GET /auth/dev-token?email=</code> — Development only; the route does not exist
+              elsewhere.
             </p>
 
             <div class="menu-sep"></div>
@@ -100,12 +100,15 @@
               <div class="prose">
                 <p>
                   The allowed status transitions live in one explicit table in
-                  <code>Domain/Issues/IssueWorkflow.cs</code>. Anything not listed is rejected
-                  with <code>409 Conflict</code> and a message naming both states.
+                  <code>Domain/Issues/IssueWorkflow.cs</code>. Anything not listed is rejected with
+                  <code>409 Conflict</code> and a message naming both states.
                 </p>
                 <ul>
                   <li>Rejection message names the current and the requested status.</li>
-                  <li>Every accepted transition writes an <code>Activity</code> row in the same transaction.</li>
+                  <li>
+                    Every accepted transition writes an <code>Activity</code> row in the same
+                    transaction.
+                  </li>
                   <li>Unit tests cover the full matrix — no database involved.</li>
                 </ul>
               </div>
@@ -120,13 +123,19 @@
                       <td style="width: 96px"><span class="type type-task">Task</span></td>
                       <td style="width: 76px"><span class="key">TM-10</span></td>
                       <td class="cell-title">ProblemDetails carries TraceId on every error</td>
-                      <td style="width: 118px"><span class="status status-review">In Review</span></td>
-                      <td style="width: 130px"><span class="avatar" title="Hien Nguyen">HN</span></td>
+                      <td style="width: 118px">
+                        <span class="status status-review">In Review</span>
+                      </td>
+                      <td style="width: 130px">
+                        <span class="avatar" title="Hien Nguyen">HN</span>
+                      </td>
                     </tr>
                     <tr>
                       <td><span class="type type-bug">Bug</span></td>
                       <td><span class="key">TM-11</span></td>
-                      <td class="cell-title">Paged issue search returns duplicate rows on page 2</td>
+                      <td class="cell-title">
+                        Paged issue search returns duplicate rows on page 2
+                      </td>
                       <td><span class="status status-todo">To Do</span></td>
                       <td><span class="avatar" title="Hien Nguyen">HN</span></td>
                     </tr>
@@ -142,21 +151,27 @@
                 <p style="margin: 0 0 10px">
                   Specified in <code>docs/architecture.md</code>, unbuilt on purpose.
                   <code>GET</code> / <code>POST /api/v1/issues/{key}/comments</code>,
-                  <code>PATCH</code> / <code>DELETE /api/v1/comments/{id}</code>. Author may edit
-                  or delete their own; admin may delete any.
+                  <code>PATCH</code> / <code>DELETE /api/v1/comments/{id}</code>. Author may edit or
+                  delete their own; admin may delete any.
                 </p>
                 <ul class="activity" style="opacity: 0.6">
                   <li>
                     <span class="avatar" title="Bob Chen">BC</span>
                     <div class="activity-body">
-                      <div><strong>Bob Chen</strong> <span class="activity-time">2 days ago</span></div>
-                      <div>Does a rejected transition still write an Activity row? I would expect not.</div>
+                      <div>
+                        <strong>Bob Chen</strong> <span class="activity-time">2 days ago</span>
+                      </div>
+                      <div>
+                        Does a rejected transition still write an Activity row? I would expect not.
+                      </div>
                     </div>
                   </li>
                   <li>
                     <span class="avatar" title="Hien Nguyen">HN</span>
                     <div class="activity-body">
-                      <div><strong>Hien Nguyen</strong> <span class="activity-time">2 days ago</span></div>
+                      <div>
+                        <strong>Hien Nguyen</strong> <span class="activity-time">2 days ago</span>
+                      </div>
                       <div>Correct — the row is written only on an accepted transition.</div>
                     </div>
                   </li>
@@ -191,7 +206,10 @@
                 <li>
                   <span class="avatar" title="Bob Chen">BC</span>
                   <div class="activity-body">
-                    <div><strong>Bob Chen</strong> changed <em>StoryPoints</em> from <em>3</em> to <em>5</em></div>
+                    <div>
+                      <strong>Bob Chen</strong> changed <em>StoryPoints</em> from <em>3</em> to
+                      <em>5</em>
+                    </div>
                     <span class="activity-time">2026-08-03 16:38</span>
                   </div>
                 </li>
@@ -210,7 +228,9 @@
             <div class="fields">
               <div class="field">
                 <span class="field-label">Status</span>
-                <span class="field-value"><span class="status status-progress">In Progress</span></span>
+                <span class="field-value"
+                  ><span class="status status-progress">In Progress</span></span
+                >
               </div>
               <div class="field">
                 <span class="field-label">Type</span>
@@ -257,8 +277,8 @@
               <div class="pending">
                 <span class="pending-tag">Not implemented — live demo slice</span>
                 <p style="margin: 0 0 8px">
-                  <code>GET /api/v1/labels</code>, <code>&amp;label=</code> on issue search, and
-                  the <code>IssueLabel</code> join table. Schema is designed; the endpoints are not
+                  <code>GET /api/v1/labels</code>, <code>&amp;label=</code> on issue search, and the
+                  <code>IssueLabel</code> join table. Schema is designed; the endpoints are not
                   built.
                 </p>
                 <span class="chip">domain</span>

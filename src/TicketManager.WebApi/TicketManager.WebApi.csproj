@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TicketManager.Infrastructure\TicketManager.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Top-level statements compile Program as internal, so WebApplicationFactory<Program> cannot
+         bind to it without this. WebApi.Tests reaches the health writer the same way. -->
+    <InternalsVisibleTo Include="TicketManager.WebApi.Tests" />
+    <InternalsVisibleTo Include="TicketManager.WebApi.Integration.Tests" />
+  </ItemGroup>
+</Project>

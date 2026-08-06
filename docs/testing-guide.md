@@ -4,14 +4,24 @@
 
 | Project | Covers | I/O |
 |---|---|---|
-| `TicketManager.Domain.Tests` | workflow transitions, hierarchy rules, issue-key generation | none |
-| `TicketManager.Application.Tests` | service logic against Moq'd repository interfaces | none |
+| `TicketManager.Domain.Tests` | workflow transitions, hierarchy rules, issue-key generation, **and the layer rules the compiler cannot see** (below) | none |
+| `TicketManager.Application.Tests` | service logic against Moq'd repository interfaces, plus the same layer check | none |
 | `TicketManager.WebApi.Tests` | endpoint mapping, auth policy, request validation, `ProblemDetails` shape | none |
 | `TicketManager.WebApi.Integration.Tests` | **critical paths only** — `CustomWebApplicationFactory` with Moq'd repositories and real JWT issuance | none |
 
 The whole suite runs in-process on the host, Docker-free, in milliseconds. `scripts/test.ps1` needs nothing running.
 
-Stack: **xUnit + Shouldly + Moq**.
+Stack: **xUnit + Shouldly + Moq**. xUnit **v2 on VSTest**, deliberately: that is what keeps `test.ps1 -Filter` mapping to `--filter` and `--collect:"XPlat Code Coverage"` working as [development-guide.md](development-guide.md) documents them. v3 moves to Microsoft.Testing.Platform and changes both.
+
+### The layer rules the compiler cannot enforce
+
+Project references make it impossible for `Domain` to *reference* an outer layer. They say nothing about what a layer **contains** — a `PackageReference` to EF Core added to `Domain` compiles perfectly, and so does a `Task`-returning method there.
+
+So the two lower tiers each assert that half by reflection over the compiled assembly: `Domain` binds to no EF, Npgsql, Serilog or `Microsoft.Extensions.*` assembly and exposes no awaitable method; `Application` binds to no EF or ASP.NET assembly. `Microsoft.Extensions.*` is forbidden only in `Domain`, because Application services are required to log.
+
+`GetReferencedAssemblies()` reports what the IL actually binds to, so a referenced-but-unused package does not trip it. That is the right granularity — the rule is about what a layer *contains*, not what its project file mentions.
+
+This is **not** the architecture-test package [architecture.md](architecture.md) rules out: no new dependency, just reflection in the tier that owns the rule.
 
 ## No database in any test
 

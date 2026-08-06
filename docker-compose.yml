@@ -1,0 +1,57 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ticketmanager
+      POSTGRES_USER: postgres
+      # Local-only, committed on the same reasoning as the Development signing key: it guards a
+      # throwaway database of seeded fake users, and without it a fresh clone cannot boot.
+      # See docs/architecture.md § Auth.
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ticketmanager"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # An auto-restarting container interleaves every failed boot attempt into one log stream, turning
+    # a single diagnosable crash into an unreadable loop. If it exits, it stays exited.
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+    ports:
+      - "8080:8080"
+    volumes:
+      # `docker compose logs` history dies with the container. A bind mount survives recreation and
+      # is where validation evidence is read from.
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  dashboard:
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:13.4
+    environment:
+      DASHBOARD__FRONTEND__AUTHMODE: Unsecured
+      DASHBOARD__OTLP__AUTHMODE: Unsecured
+    ports:
+      - "18888:18888"
+    # No healthcheck: this image ships without a shell, so there is nothing to run one with.
+    # scripts/up.ps1 probes 18888 from the host instead.
+
+volumes:
+  pgdata:

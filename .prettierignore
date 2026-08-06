@@ -1,0 +1,12 @@
+node_modules/
+bin/
+obj/
+dist/
+logs/
+ai_docs/
+package-lock.json
+
+# Markdown is deliberately outside Prettier's remit — see docs/coding-standards.md.
+# docs/ is hand-wrapped prose, and reflowing its tables would put formatting noise into
+# every commit that changes a sentence.
+*.md

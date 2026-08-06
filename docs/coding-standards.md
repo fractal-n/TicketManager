@@ -154,14 +154,25 @@ Prefer `record` for DTOs and value objects, `class` for entities with identity a
 
 ## Formatting
 
-Two tools with distinct jobs, both pinned so versions cannot drift between machines:
+Four files with distinct jobs, the two tools pinned so versions cannot drift between machines:
 
-| Tool | Governs | Pinned in |
+| File or tool | Governs | Lives in |
 |---|---|---|
-| `.editorconfig` | Rules — nullable, naming conventions, analyzer severities, style violations as build warnings | repo root |
-| **CSharpier** | C# layout | `.config/dotnet-tools.json` |
-| **Prettier** | HTML, CSS, and later JS/TSX layout | `package.json` |
+| `Directory.Build.props` | `Nullable`, `ImplicitUsings`, `EnforceCodeStyleInBuild`. These are MSBuild properties — `.editorconfig` cannot set them, and without `EnforceCodeStyleInBuild` every severity below is an IDE-only squiggle the build never sees | repo root |
+| `.editorconfig` | Naming conventions and analyzer severities, plus `indent_size`, `indent_style`, `end_of_line` and `max_line_length` — CSharpier reads those four, which is why there is no `.csharpierrc` to drift against them | repo root |
+| **CSharpier** | C# layout, **and MSBuild XML** — it formats `.csproj` and `.props` too | `.config/dotnet-tools.json` |
+| **Prettier** | HTML, CSS, JSON, and later JS/TSX layout. **Not markdown**: `docs/` is hand-wrapped prose, and reflowing its tables would put formatting noise into every commit that changes a sentence. Enforced by `*.md` in `.prettierignore` | `package.json` |
 
 `dotnet format` ships with the SDK but is a style *fixer*, not a reformatter — it will not reflow argument lists, so layout stays negotiable. Opinionated formatters remove the argument entirely, and using the same philosophy on both sides of the stack means the format hook applies one thing consistently.
 
 Run `scripts/format.ps1`, or let the format-on-write hook do it. Formatting should never appear in a diff as noise.
+
+### ASCII only in `.ps1` files — including comments
+
+Every script and hook here is PowerShell, and **Windows PowerShell 5.1 reads a BOM-less file using the ANSI codepage**, not UTF-8. So a UTF-8 em-dash — bytes `E2 80 94` — decodes under CP1252 as three characters: `â`, `€`, and `U+201D RIGHT DOUBLE QUOTATION MARK`.
+
+PowerShell accepts smart quotes as string delimiters. An em-dash inside a double-quoted string therefore **closes that string early**, the rest of the line is parsed as code, and the trailing real `"` opens a string that never terminates. The parser then reports `missing the terminator` at whatever line it finally gives up on, which is not the line with the problem.
+
+Comments survive it — `#` runs to end of line regardless — which is exactly what makes this a trap rather than a build break: the file works until someone puts a dash in a message. Keep `.ps1` ASCII throughout, so there is nothing to promote later. `-` for a dash, `...` for an ellipsis, and name a section rather than using `§`.
+
+A BOM would also fix the decoding, and is rejected: it holds only until some tool rewrites the file without one, and then the failure returns silently. Symptom-to-cause mapping is in [ops-runbook.md](ops-runbook.md).

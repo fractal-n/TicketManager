@@ -1,0 +1,14 @@
+# Exclude everything, then re-admit only what the image build needs. An allowlist cannot drift the
+# way a denylist does: a new top-level directory stays out by default instead of silently enlarging
+# the build context and invalidating the cache.
+*
+
+!src/
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+
+# Re-excluded after the negation above, because last match wins. Host build output must not enter
+# the context — it would shadow what the container compiles for a different runtime identifier.
+src/**/bin/
+src/**/obj/

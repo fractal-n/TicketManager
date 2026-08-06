@@ -724,13 +724,7 @@ table.list tbody tr:hover {
   position: relative;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-lg);
-  background: repeating-linear-gradient(
-    135deg,
-    #fbfcfd,
-    #fbfcfd 8px,
-    #f4f6f8 8px,
-    #f4f6f8 16px
-  );
+  background: repeating-linear-gradient(135deg, #fbfcfd, #fbfcfd 8px, #f4f6f8 8px, #f4f6f8 16px);
   padding: 14px;
   color: var(--text-muted);
 }

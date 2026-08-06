@@ -36,7 +36,7 @@ here resolves to a real mailbox.
 |---|---|---|
 | .NET SDK | 10.x | `dotnet --version` |
 | Docker Desktop | current | Hosts Postgres, the API, and the dashboard. **Never runs tests.** |
-| PowerShell | 5.1 or 7.x | Scripts are `.ps1` |
+| PowerShell | **5.1** (7.x works too) | 5.1 is the compatibility floor, not a minimum — see below. Nothing may require `pwsh` |
 | Node.js | 20+ | Prettier only, until React arrives |
 
 Nothing else. No package feed configuration, no secret provisioning, no environment variables to set. That is deliberate — a fresh clone must boot with one command, or the self-containment goal fails.
@@ -46,6 +46,20 @@ dotnet tool restore     # CSharpier, pinned in .config/dotnet-tools.json
 npm install             # Prettier, pinned in package.json
 scripts/up.ps1
 ```
+
+### Invoking a script from something other than PowerShell
+
+Every command in this guide is written the way you type it **in a PowerShell prompt**. From Git Bash, cmd, or an agent's shell tool, `scripts/up.ps1` is not executable — spell out the interpreter:
+
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/up.ps1
+```
+
+`-ExecutionPolicy Bypass` is not decoration. The Windows *client* default is `Restricted`, which refuses `-File` on an unsigned script, and every script here is unsigned.
+
+**Why `powershell` and not `pwsh`:** `pwsh` is PowerShell 7, and it is **not present on a stock Windows install**. `powershell.exe` always is. That is why 5.1 is the floor and why the hooks in `.claude/settings.json` name `powershell` — an earlier revision called `pwsh`, and on a machine without it all three hooks failed silently, so the format-on-write and the pre-commit build gate were both configured and doing nothing for the length of a unit of work. A missing interpreter does not announce itself.
+
+The practical constraint that follows: **no 7-only syntax in a `.ps1`.** No `??`, no `?.`, no ternary, no `-SkipHttpErrorCheck`, no `&&`/`||` chaining. `scripts/_probe.ps1` uses `HttpClient` rather than `Invoke-WebRequest` for exactly this reason — 5.1's cmdlet throws on any non-2xx and has no `-SkipHttpErrorCheck`, so an expected `401` would have to be recovered from an exception. Keep `.ps1` files ASCII too; [coding-standards.md](coding-standards.md) explains what a stray em-dash does to 5.1's parser.
 
 ## Running
 
@@ -65,6 +79,8 @@ scripts/up.ps1
 | Aspire dashboard | <http://localhost:18888> |
 
 **`restart: "no"` on `api` is intentional.** An auto-restarting container interleaves every failed boot attempt in one log stream, turning a single diagnosable crash into an unreadable loop. If the API exits, it stays exited and its logs stay readable.
+
+**How "waits for health" actually works.** `db` gates on `pg_isready`, and `api` on a healthcheck that curls `/health` — the .NET runtime image has shipped **without curl since .NET 8**, so the `Dockerfile` installs it. The Aspire dashboard image has no shell at all, so it can carry no healthcheck; `docker compose up --wait` treats it as ready once it is merely *running*, which is why `up.ps1` probes 18888 from the host and prints the status it got. Expect a blank `Health` column for `dashboard` in `docker compose ps` — that is the design, not a fault.
 
 Migrations apply automatically at startup, and the seeder is idempotent — bringing the stack up on an existing volume does not duplicate data.
 
@@ -165,7 +181,7 @@ The recurring shape, in dependency order. The `add-feature-slice` skill walks it
 5. **Integration test** — only if this is a critical path. Happy path plus the one or two failure modes that matter.
 6. **Verify** — `scripts/test.ps1`, then `scripts/up.ps1` and `scripts/verify.ps1` against real Postgres.
 7. **Review — two passes, both required.** Read every changed file end to end yourself, *then* spawn `code-reviewer` on the diff. Never one as a substitute for the other; the second pass reliably catches things the first misses, because the author cannot see what they assumed. → [rpiv-workflow.md](rpiv-workflow.md)
-8. **Docs** — update the affected `docs/` pages in the same commit. Stale docs are a bug.
+8. **Docs** — reconciled **once, in the commit that closes the unit**, not once per slice. → [rpiv-workflow.md](rpiv-workflow.md)
 
 Going in this order matters: it means every layer is tested before the layer above it exists, so a failure is always in the code you just wrote rather than somewhere below it.
 

@@ -71,7 +71,9 @@ Docs-only units skip the runtime steps; their validation is a documentation revi
 
 Before committing, ask explicitly: **what did I learn here that belongs in a committed doc?**
 
-`ai_docs/` is invisible to a fresh clone, so a lesson left there is a lesson lost. Graduate it to the `docs/` page that owns the topic, or to `CLAUDE.md` if it is a rule applied while writing. Then commit direct to `master`, with the docs in the same commit.
+`ai_docs/` is invisible to a fresh clone, so a lesson left there is a lesson lost. Graduate it to the `docs/` page that owns the topic, or to `CLAUDE.md` if it is a rule applied while writing.
+
+Then reconcile the docs — **this is the one commit that does it**, and it covers more than lessons: anything the unit falsified, any `state` section, and `roadmap.md` § Notes carried forward. → `CLAUDE.md` rule 7. Then commit direct to `master`.
 
 ## Resuming mid-flight
 

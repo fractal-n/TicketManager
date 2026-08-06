@@ -54,6 +54,8 @@ In Git Bash, substitute `grep` for `Select-String`. If `jq` is available, `docke
 | `401` on every request | `docker compose logs api` startup token line | Expired or wrong token — run `scripts/token.ps1` |
 | Dashboard empty | `docker compose ps dashboard`, then the API's OTLP config | Dashboard not up, or OTLP endpoint misconfigured |
 | Same stack trace three times | The code that logged it | Log-and-rethrow, which is banned — fix the code, not the log |
+| A hook appears to do nothing at all | `.claude/settings.json` — is that interpreter actually on `PATH`? | `pwsh` is absent from a stock Windows box. Hooks here call `powershell`; a missing interpreter fails silently, so the hook looks configured and does nothing |
+| A `.ps1` fails to parse, and the reported line looks fine | Earlier in the same file, for a non-ASCII character | PowerShell 5.1 reads BOM-less UTF-8 as CP1252, where an em-dash's third byte becomes a smart quote and closes a string early. The error surfaces wherever the parser finally gives up → [coding-standards.md](coding-standards.md) |
 
 ### The EF translation failure
 

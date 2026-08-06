@@ -11,7 +11,7 @@ description: Runs the mandatory two-pass review before a commit — read every c
 
 ```powershell
 git status --short
-git diff
+git diff HEAD          # HEAD, not a bare `git diff` — staged files are invisible to that one
 ```
 
 Then **open and read each changed file in full** — not the diff hunks, the whole file. A diff hides the context that makes a change wrong: the method it now duplicates, the invariant three lines up, the parameter nobody passes any more.
@@ -40,7 +40,9 @@ Agent(
   subagent_type: "code-reviewer",
   model: "sonnet",              // explicit, always — never inherited
   prompt: "Review the working diff in this repository against its documented
-           standards. Run `git diff` to see the change, and read CLAUDE.md,
+           standards. Run `git diff HEAD` to see the change — staged files do
+           not appear in a bare `git diff`, so that would show an empty diff at
+           exactly the moment this review matters. Read CLAUDE.md,
            docs/coding-standards.md and docs/architecture.md first — several rules
            here deliberately contradict mainstream .NET defaults. Report findings
            ordered by severity, and state plainly whether anything should block
@@ -69,7 +71,7 @@ Performative agreement is worse than disagreement. So is blind implementation.
 
 ## Then
 
-- Docs updated in the same commit as the code. Stale docs are a bug.
+- Docs reconciled, if this commit closes the unit of work — once, here, not per slice. → `CLAUDE.md` rule 7
 - `scripts/test.ps1` clean, with counts recorded.
 - `validation.md` written from real evidence — see `docs/rpiv-workflow.md`.
 

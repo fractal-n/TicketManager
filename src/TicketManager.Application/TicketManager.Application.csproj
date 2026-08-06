@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\TicketManager.Domain\TicketManager.Domain.csproj" />
+  </ItemGroup>
+</Project>

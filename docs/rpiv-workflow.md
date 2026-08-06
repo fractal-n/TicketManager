@@ -154,7 +154,21 @@ Docs-only units have no runtime, so they skip step 2 and 3; their validation is 
 
 One local developer, so no branches and no pull requests. Commit direct to `master`.
 
-**Every commit still carries PR-level rigor** — the two-pass review above, plus updated docs in the same commit. Branches and PRs return when the repository moves to a host.
+**Every commit still carries PR-level rigor** — the two-pass review above. Branches and PRs return when the repository moves to a host.
+
+### Docs are reconciled once, at the close
+
+A unit may take several commits. The doc sweep is **not** one of the things that repeats: it happens once, in the commit that closes the unit, after Validate.
+
+The reason is that reconciling is comparing a doc against *what the code actually does*, and that is not knowable until the stack has been observed doing it. A doc edited at slice two describes an intention; if the plan then pivots, that edit described a state which never shipped, and the next session inherits it as fact. Editing per slice also lets two docs disagree mid-unit, and a contradiction between two documents is the most severe finding a review here can produce.
+
+So: intermediate commits carry code. The closing commit carries code **and** every doc the unit falsified. What that sweep covers:
+
+- Anything a reader would now *run* and find missing or changed — commands, ports, script contracts.
+- Any `state` section, such as `ai_docs/README.md` § Current state.
+- `ai_docs/roadmap.md` § Notes carried forward: retire what the unit resolved, record what it discovered.
+
+**What it does not cover:** marking unbuilt behaviour. `docs/` may describe a feature ahead of its implementation — `ops-runbook.md`'s startup sequence is deliberately the specification TM-003 is written against. Which parts are still specification is recorded in **one** place, `roadmap.md`, because `CLAUDE.md` sends every session there before it starts work. Do not add status markers to `docs/`; seven files repeating what one file already says is how the two drift apart.
 
 Commit messages: a one-line summary, then what changed and why. Reference the unit key.
 
