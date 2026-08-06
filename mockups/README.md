@@ -21,7 +21,9 @@ library to port.
 | [issue-detail.html](issue-detail.html) | Single issue, fields, children, activity | `GET /api/v1/issues/{key}`, `GET /api/v1/issues/{key}/activity`, `POST .../transition`, `POST .../assign` |
 | [login.html](login.html) | Sign in | `POST /api/v1/auth/login`, `GET /api/v1/auth/dev-token` |
 
-Cross-links between the pages work, so the set is clickable end to end.
+Cross-links between the pages work, so the set is clickable end to end. The topbar avatar on the
+three app screens is a real `<details>` menu — click it. It carries the signed-in identity, a
+Development-only user switcher, and Sign out.
 
 ## What the mockups deliberately show
 
@@ -34,6 +36,13 @@ otherwise read it as a missing feature. Reasoning:
 **Only valid transitions are offered.** `issue-detail.html` shows two buttons from `In Progress` —
 `In Review` and `To Do` — because those are the only transitions the workflow table allows. The UI
 mirrors the domain rather than offering all five statuses and letting the API reject four.
+
+**The login screen has exactly two triggers**, and they are printed on the page: nothing in storage,
+or Sign out. An earlier draft drew a login screen with no trigger at all — a 30-day token that the
+API logs at boot means you never meet one by accident. **Sign out is not security**; it is the only
+way to change identity, and identity is what makes assignment, "Assigned to me", and author-only
+permissions demonstrable. Reasoning:
+[architecture.md](../docs/architecture.md#the-ui-auth-flow-and-why-sign-out-exists).
 
 **Unimplemented features are drawn, not omitted.** Comments and Labels are fully specified and
 deliberately unbuilt — they are the live-demo slice. They appear in `issue-detail.html` inside
@@ -56,9 +65,11 @@ means a card is scannable without reading it.
 
 ## Data in the mockups
 
-Issue keys, titles, and dates are illustrative and hand-written; the identities (`Hien Nguyen`,
-`Bob Chen`, `hien@ticketmanager.local`) stand in for whatever the seeder ends up creating. Nothing
-here is a contract — the endpoint names in the table above are.
+Issue keys, titles, and dates are illustrative and hand-written. The three identities — `Hien Nguyen`
+(admin), `Bob Chen`, `Carol Diaz` — stand in for whatever the seeder ends up creating; three is the
+minimum that makes the user switcher meaningful and matches the `3 users` in the `/health` example in
+[ops-runbook.md](../docs/ops-runbook.md). Nothing here is a contract — the endpoint names in the
+table above are.
 
 ## Conventions
 

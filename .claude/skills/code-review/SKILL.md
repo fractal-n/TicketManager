@@ -52,11 +52,17 @@ Agent(
 
 ## Acting on the findings
 
+The reviewer grades each finding **Blocker**, **Should fix**, or **Nit**, and prints a `Checked:` line naming what it actually read to confirm the claim. Use both:
+
+- **Blockers** are non-negotiable if they survive verification. Do not commit over one.
+- **A thin or hand-wavy `Checked:` line is the tell.** That is the finding to verify hardest — it is where an unsubstantiated claim would show up.
+- **`unverified` or `judgement` labels are invitations to think, not instructions.** Weigh them; the reviewer is telling you it could not close the loop.
+
 Do not implement suggestions reflexively. For each finding:
 
 - **Verify it against the code.** A reviewer without conversation context can misread intent, and a confident wrong finding is still wrong.
 - **If it is right, fix it** and note what changed.
-- **If it is wrong, say why** — in your summary to the user, not silently. A disputed finding that was actually correct is the expensive failure mode here.
+- **If it is wrong, say why** — in your summary to the user, not silently. Quietly dropping a finding that was actually correct is the expensive failure mode here.
 - **If it is unclear, ask.** Do not guess at what a finding meant and change code on the guess.
 
 Performative agreement is worse than disagreement. So is blind implementation.

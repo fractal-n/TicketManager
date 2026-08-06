@@ -87,6 +87,11 @@ a:hover {
   padding: 0 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+
+  /* Stacking context for the open user menu. The sidebar and main come later in the
+     DOM, so without this any positioned element inside them could paint over it. */
+  position: relative;
+  z-index: 30;
 }
 
 .brand {
@@ -387,6 +392,93 @@ select {
   background: var(--surface-sunken);
   color: var(--text-faint);
   border: 1px dashed var(--border-strong);
+}
+
+/* ---------- User menu ---------- */
+
+/* details/summary rather than a scripted dropdown: these mockups ship no JavaScript,
+   and this gives real click, keyboard and screen-reader behaviour for free. */
+.user-menu {
+  position: relative;
+}
+.user-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.user-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.user-menu > summary::marker {
+  content: "";
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  min-width: 224px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-raised);
+}
+
+.menu-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+}
+.menu-user strong {
+  display: block;
+  font-size: 13px;
+}
+.menu-user span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.menu-heading {
+  padding: 6px 8px 2px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 13px;
+}
+.menu-item:hover {
+  background: var(--surface-sunken);
+  text-decoration: none;
+}
+
+.menu-sep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border);
+}
+
+.menu-note {
+  margin: 0;
+  padding: 4px 8px 6px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+.menu-note code {
+  font-family: var(--font-mono);
+  font-size: 10px;
 }
 
 /* ---------- Board ---------- */

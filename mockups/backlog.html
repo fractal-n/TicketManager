@@ -20,7 +20,37 @@
         </div>
         <div class="topbar-spacer"></div>
         <button class="btn btn-primary">Create</button>
-        <span class="avatar" title="Hien Nguyen (admin)">HN</span>
+
+        <details class="user-menu">
+          <summary class="avatar" title="Hien Nguyen (admin)">HN</summary>
+          <div class="menu">
+            <div class="menu-user">
+              <span class="avatar avatar-lg">HN</span>
+              <div>
+                <strong>Hien Nguyen</strong>
+                <span>hien@ticketmanager.local</span>
+              </div>
+            </div>
+
+            <div class="menu-sep"></div>
+
+            <div class="menu-heading">Switch user — dev only</div>
+            <a class="menu-item" href="backlog.html">
+              <span class="avatar">BC</span> Bob Chen
+            </a>
+            <a class="menu-item" href="backlog.html">
+              <span class="avatar">CD</span> Carol Diaz
+            </a>
+            <p class="menu-note">
+              <code>GET /auth/dev-token?email=</code> — Development only; the route does not
+              exist elsewhere.
+            </p>
+
+            <div class="menu-sep"></div>
+
+            <a class="menu-item" href="login.html">Sign out</a>
+          </div>
+        </details>
       </header>
 
       <nav class="sidebar">
@@ -73,6 +103,7 @@
             <option>All assignees</option>
             <option>Hien Nguyen</option>
             <option>Bob Chen</option>
+            <option>Carol Diaz</option>
             <option>Unassigned</option>
           </select>
           <select aria-label="Filter by priority">
@@ -197,7 +228,7 @@
                 <td><span class="status status-backlog">Backlog</span></td>
                 <td><span class="prio prio-low">Low</span></td>
                 <td></td>
-                <td><span class="avatar avatar-empty" title="Unassigned">—</span></td>
+                <td><span class="avatar" title="Carol Diaz">CD</span></td>
               </tr>
             </tbody>
           </table>

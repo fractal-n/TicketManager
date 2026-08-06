@@ -1,0 +1,22 @@
+# Normalise line endings in the repository to LF, regardless of the checkout platform.
+# Without this, every file authored on Windows lands as CRLF in git and the next tool that
+# rewrites it produces a whole-file diff — CSharpier, Prettier, and the format hook all do.
+
+* text=auto eol=lf
+
+# Windows-only: PowerShell 5.1 is fine with LF, but keep these CRLF locally so opening one
+# in Notepad or an older editor does not show a single run-on line.
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+
+# Never touched by the text filters.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.snk binary
+*.pfx binary

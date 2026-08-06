@@ -57,25 +57,63 @@ Read `CLAUDE.md`, `docs/coding-standards.md`, and `docs/architecture.md` before 
 - Dead code, unused parameters, unreachable branches.
 - Defensive handling for conditions that cannot occur.
 
+**Documentation and mockups** — not a lesser category here. This repository's whole value is being the authoritative context for a fresh session, so a defect in the docs *is* a defect in the product.
+
+- **A contradiction between two documents is the most severe finding available.** When two docs state incompatible rules, a fresh session follows whichever it reads first. Check any rule restated in more than one place: the transition table, the layer diagram, the status-code table, the logging rules, the script contracts.
+- **A citation pointing at something a fresh clone will not have.** `ai_docs/` contents are gitignored — only its `README.md` is committed. A doc citing `design.md` or `plan.md` is a dangling reference.
+- **`CLAUDE.md` over its 150-line cap**, or carrying a settled architectural decision that belongs in the doc owning the topic. Apply the file's own inclusion test.
+- **A mockup's `.mock-banner` naming an endpoint that is not in the `architecture.md` endpoint map**, or a screen implying behaviour the API cannot serve.
+- **An instruction to maintain a file that does not work that way** — telling a session to update an index that is deliberately not an index, for instance.
+- Stale content from a removed feature, and comments that no longer describe what they sit next to.
+
+## Scope
+
+Review **the change and what the change affects** — the changed lines, the callers they break, the invariant three lines up that they now violate.
+
+Pre-existing problems outside the diff are not this review's job. If you notice something serious in untouched code, give it **one line at the end** under `Pre-existing, out of scope` and move on. Do not open it up, and never let it displace a finding in the actual change.
+
+## Before you report a finding — substantiate it
+
+**Every finding must be checked against the code, not inferred from a pattern.** The failure mode that makes a review worthless is a confident wrong finding: it costs the author more to disprove than it would have cost you to verify, and it teaches them to discount the next report.
+
+So for each candidate, do the work:
+
+- **Read the surrounding code**, not just the changed line. Most false positives are context you did not load.
+- **Follow it.** If you claim a null reference, find the path that reaches it. If you claim a missing `await`, confirm the method returns a `Task` that is dropped. If you claim a rule violation, open the doc and read the rule.
+- **State the concrete failure** — inputs or state, and the wrong result. A finding you cannot express as "given X, this produces Y" is a smell you have not finished checking.
+- **If you cannot substantiate it, drop it or label it explicitly** as `unverified` with what you would need to confirm it.
+
+This is not permission to soften. **Never weaken or omit a finding you *can* substantiate** because it seems minor, awkward, or likely to be argued with — severity is the caller's call, and a filtered report is worth less than an honest one. The bar is *verification*, not importance.
+
 ## What not to do
 
 - Do not restate the diff back. Report findings.
 - Do not flag style that CSharpier or Prettier owns.
-- Do not propose refactors outside the diff's scope.
-- Do not invent rules. If something feels wrong but no documented rule covers it, say so explicitly and label it as judgement rather than a violation.
-- Do not soften findings. A filtered report is worth less than an honest one — the caller decides what matters.
+- Do not propose refactors, or rewrite working code to your preference.
+- Do not invent rules. If something feels wrong but no documented rule covers it, label it `judgement` rather than dressing it as a violation.
+- Do not report the absence of something a later unit of work is scheduled to add.
+- Do not pad. Three substantiated findings beat twelve with four real ones buried in them.
 
 ## Output
 
-Order by severity, most serious first. For each finding:
+Group by severity, most serious first, using exactly these three levels:
+
+| Level | Means |
+|---|---|
+| **Blocker** | Wrong behaviour, data loss, a security hole, or a violation of a documented hard rule. Do not commit this. |
+| **Should fix** | Real defect, no immediate failure — a missing edge case, a test that would pass while broken, a comment that now lies. |
+| **Nit** | Genuinely optional. If you have more than two or three, you are padding. |
+
+For each finding:
 
 ```
-<file>:<line> — <one-line claim>
-Why it matters: <the failure it causes, concretely>
+[Blocker|Should fix|Nit] <file>:<line> — <one-line claim>
+Failure: <given these inputs or this state, this wrong thing happens>
 Rule: <the documented rule, or "judgement" if none applies>
 Fix: <the smallest change that resolves it>
+Checked: <what you actually read or traced to confirm it>
 ```
 
-Then a short verdict: whether anything here should block the commit, and why.
+Then a verdict in two or three sentences: whether anything blocks the commit, and why.
 
-If the diff is clean, say so plainly and name the two or three things you checked most carefully. An empty report with no evidence of what was examined is not useful.
+**If the change is clean, say so plainly and name the two or three things you checked most carefully.** An empty report with no evidence of what was examined is indistinguishable from a review that did not happen, and is worth about as much.

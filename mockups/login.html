@@ -9,7 +9,9 @@
   <body>
     <div class="mock-banner">
       Static mockup — no backend. Maps to <code>POST /api/v1/auth/login</code>, with
-      <code>GET /api/v1/auth/dev-token</code> behind the shortcut link.
+      <code>GET /api/v1/auth/dev-token</code> behind the shortcut link. <strong>Reached
+      when no token is in storage, or after Sign out</strong> — those are its only two
+      triggers.
     </div>
 
     <main class="auth">
@@ -31,9 +33,13 @@
 
         <div class="auth-hint">
           <strong>You will rarely see this screen.</strong> A Development token lasts 30 days, so
-          there is no expiry to run into and no refresh flow to build.
-          <code>scripts/token.ps1</code> mints one and copies it to the clipboard, the API logs a
-          ready-to-paste token at startup, and Scalar opens pre-authenticated.
+          there is no expiry to run into and no refresh flow to build. The two ways to arrive here
+          are a first visit with nothing in storage, and Sign out.
+          <br /><br />
+          Sign out exists for <strong>switching users</strong>, not for security — assignment,
+          "Assigned to me", and author-only comment permissions are all invisible from a single
+          account. The user menu's dev-only switcher is the fast path;
+          <code>scripts/token.ps1 -Email</code> is the same thing from a terminal.
           <br /><br />
           <a href="board.html">Use a dev token instead →</a>
         </div>

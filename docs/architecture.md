@@ -161,6 +161,23 @@ One local developer, no real data, no external consumers. Re-authenticating is p
 | **`scripts/token.ps1`** | Fetches a fresh token and copies it to the clipboard. |
 | **Scalar** | Pre-populates the bearer token, so the API browser is authenticated on open. |
 
+### The UI auth flow, and why sign-out exists
+
+A 30-day token that the API logs at boot means the login screen has **no trigger in normal use** — a real hole in an earlier draft of the mockups, which drew a screen the design made unreachable. The flow is therefore stated explicitly:
+
+| Trigger | Result |
+|---|---|
+| No token in storage | Login screen |
+| `POST /auth/login` succeeds | Token stored; land on the board |
+| Sign out | Token cleared; back to the login screen |
+| Switch user (Development only) | `GET /auth/dev-token?email=` replaces the stored token in place — no logout, no credentials |
+
+**Sign-out is not a security feature here** and should not be justified as one; the database is disposable and the signing key is committed. It exists because **user switching is how half the feature set becomes demonstrable.** Assignment, "Assigned to me", reporter-versus-assignee distinctions, and author-only comment editing are all invisible from a single account. Without a way to change identity, those features can be built but not shown.
+
+That is also what keeps `POST /auth/login` honest: it is a real endpoint, and the login screen is the surface that exercises it rather than leaving it to be proven only by `scripts/verify.ps1`.
+
+The dev-only switcher is a **convenience over the same endpoint** `scripts/token.ps1 -Email` already calls. It lives inside the same `IsDevelopment()` block, so it disappears with the route rather than needing its own guard.
+
 **The Development signing key is committed** in `appsettings.Development.json`, labelled in-file as local-only. This is a deliberate trade against habit: without it a fresh clone cannot boot until someone generates a key, which breaks the self-containment that is this project's entire purpose. It signs tokens for a throwaway local database of seeded fake users — there is nothing behind it. Any non-Development environment reads its key from configuration `.gitignore` already excludes, and [ops-runbook.md](ops-runbook.md) states plainly that this key must never be reused anywhere real.
 
 ## Runtime topology
