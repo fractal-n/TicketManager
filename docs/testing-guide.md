@@ -34,7 +34,7 @@ Also rejected: **EF's InMemory provider**. It has no foreign-key enforcement, no
 
 ## Integration test patterns
 
-Mirrors the house style. `CustomWebApplicationFactory<TProgram>` exposes `Mock<T>` properties and swaps them in via `ConfigureTestServices`:
+`CustomWebApplicationFactory<TProgram>` exposes `Mock<T>` properties and swaps them in via `ConfigureTestServices`. Exposing the mocks as properties — rather than configuring them inside the factory — is what lets each test state its own expectations without a factory subclass per scenario:
 
 ```csharp
 public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProgram>
@@ -87,9 +87,9 @@ For issues, the critical paths are: create, transition (legal *and* illegal), as
 
 ## WireMock — documented, not referenced
 
-The house pattern uses WireMock.Net to stub outbound HTTP. **This application makes no outbound HTTP calls**, so the package is deliberately absent — adding it would boot a mock server that nothing dials.
+WireMock.Net is the usual way to stub outbound HTTP in .NET integration tests. **This application makes no outbound HTTP calls**, so the package is deliberately absent — adding it would boot a mock server that nothing dials.
 
-The recipe is recorded here for the day an outbound call appears. It is worth carrying over intact, especially the catch-all, which makes a missing stub name itself instead of failing cryptically:
+The recipe is recorded here for the day an outbound call appears, because the catch-all below is the part people leave out and then lose an hour to. It makes a missing stub name itself instead of failing as an opaque connection error:
 
 ```csharp
 _mockServer = WireMockServer.Start();
