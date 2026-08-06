@@ -114,6 +114,7 @@ GET    /api/v1/users            GET /api/v1/projects        GET /api/v1/labels
 
 GET    /api/v1/issues        ?q= &type= &status= &assigneeId= &epicId=
                              &label= &priority= &sort= &page= &pageSize=
+                             sort=Newest|Oldest|Priority   page=1  pageSize=25, max 100
 POST   /api/v1/issues
 GET    /api/v1/issues/{key}
 PATCH  /api/v1/issues/{key}
@@ -124,7 +125,7 @@ GET    /api/v1/issues/{key}/comments          POST /api/v1/issues/{key}/comments
 PATCH  /api/v1/comments/{id}                  DELETE /api/v1/comments/{id}
 GET    /api/v1/issues/{key}/activity
 
-GET    /api/v1/boards/{projectKey}            columns, each ordered by CreatedAt
+GET    /api/v1/boards/{projectKey}            columns, each ordered by CreatedAt; no query parameters
 
 GET    /health          readiness, with per-check detail
 GET    /alive           liveness only
@@ -136,12 +137,23 @@ GET    /alive           liveness only
 - `400` validation · `401` unauthenticated · `403` unauthorised · `404` missing · `409` workflow or hierarchy violation · `422` semantically invalid payload.
 - **Two of those six have no producer, deliberately.** `403` cannot occur because authentication is the entire boundary — § What authorisation actually enforces, under Auth. `422` cannot occur because **every boundary rejection answers `400`**: a blank title, an out-of-range enum, a negative `StoryPoints` and a malformed body are one class of bad request, and splitting them across `400` and `422` would give that class two response shapes with nothing consuming the difference. Both codes stay listed because they are the contract this shape would grow into; neither is a gap to fill. A `403` or `422` observed from this API means something was added without this list being updated.
 - List responses are enveloped: `{ items, page, pageSize, totalCount }`. Two of them are **enveloped but unpaged** and return everything: `GET /users`, because there is no registration endpoint so the set is whatever the seeder wrote, and `GET /issues/{key}/activity`, whose rows do grow with every mutation. The envelope is the shape paging needs, so adding `page` and `pageSize` to either is additive rather than breaking.
+- **`GET /boards/{projectKey}` is deliberately not enveloped.** The envelope is the shape a *list* takes; a board is `{ projectKey, columns[] }`, and a page number on it would name no single sequence. Its five columns are always present and always in workflow order, empty ones included, because they are built from `IssueStatus` rather than by grouping the rows that came back. Column rows carry `IssueSummary`, which omits `Description` — a full board would otherwise ship one unbounded `text` field per card for a UI that renders none.
 - `PATCH` accepts partial bodies. Absent properties are untouched; an explicit `null` clears a nullable field.
 - Every mutation writes one or more `Activity` rows in the same transaction as the change.
 
 ### Paging must have a deterministic sort
 
-`OrderBy(x => x.Priority).Skip(20).Take(20)` over a non-unique key silently returns duplicated and missing rows across pages. **Every paged query appends a unique tiebreaker** (`.ThenBy(x => x.Id)`). This class of bug is invisible to a Moq'd repository returning a `List<>`, which is exactly why the rule is written down rather than left to be discovered.
+`OrderBy(x => x.Priority).Skip(20).Take(20)` over a non-unique key silently returns duplicated and missing rows across pages. **Every paged query appends a unique tiebreaker** (`.ThenBy(x => x.Id)`), ascending even under a descending primary sort — what paging needs is a *total* order, not a matching direction. This class of bug is invisible to a Moq'd repository returning a `List<>`, which is exactly why the rule is written down rather than left to be discovered, and why `scripts/verify.ps1` walks three pages of a filter sorted on a four-valued column rather than settling for a `200`.
+
+The sort *itself* is the other half, and `Priority` is the trap: enum columns are stored as names, so ordering on one sorts alphabetically unless an explicit rank is used. → [coding-standards.md](coding-standards.md#a-string-converter-also-changes-how-the-column-sorts)
+
+### The search filter set
+
+- **`q`** matches the **title and the key**, case-insensitively, so typing `TM-11` in a search box finds TM-11. Not `description`: it is unbounded `text` with no index, and a hit there gives no visible reason why the row matched.
+- **`assigneeId`** takes a user id **or the literal `unassigned`**. One parameter rather than an id plus a boolean, because one dropdown offering "All assignees / … / Unassigned" is one parameter, and a pair would need a documented answer for sending both.
+- **`epicId`** matches the **whole subtree** beneath an epic — its stories *and* the tasks and bugs beneath those. Direct children only would return an epic's stories and drop every task under them, which on a board of mostly tasks reads as a broken filter. It is the one query here whose EF translation is not obvious, so `verify.ps1` asserts a grandchild comes back.
+- **`label` has no producer yet.** Labels are the live-demo slice, and an unknown query parameter is discarded rather than refused — so `?label=bug` returns *unfiltered* results rather than a `400`. It is listed above because it is the contract this shape grows into, in the same spirit as `403` and `422`.
+- **Enum filters take the member name exactly, and a filter you are not applying is omitted rather than sent empty.** Both are measured framework behaviour, not choices. → [coding-standards.md](coding-standards.md#a-string-converter-does-not-validate-the-value)
 
 ## Auth
 

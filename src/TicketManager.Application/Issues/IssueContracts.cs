@@ -51,6 +51,110 @@ public sealed record TransitionRequest(IssueStatus? ToStatus);
 /// <summary>An assignment. A null <c>AssigneeId</c> unassigns, and is legal.</summary>
 public sealed record AssignRequest(Guid? AssigneeId);
 
+/// <summary>How a search orders its results. <c>Newest</c> when the caller sends no <c>sort</c>.</summary>
+public enum IssueSort
+{
+    Newest,
+    Oldest,
+    Priority,
+}
+
+/// <summary>
+/// The search filters, bound from the query string. Absent means "do not filter on this".
+/// </summary>
+/// <param name="Q">Free text, matched case-insensitively against the title and the key.</param>
+/// <param name="AssigneeId">
+/// A user id, or the literal <c>unassigned</c> to return only issues with no assignee. A single
+/// parameter rather than an id plus a boolean, so there is no combination of the two to define.
+/// </param>
+/// <param name="EpicId">
+/// An epic's id. Matches the whole subtree beneath it — the epic's stories <i>and</i> the tasks and
+/// bugs beneath those — because a board filtered to direct children only would drop every task.
+/// </param>
+/// <remarks>
+/// <para>
+/// The enums stay typed rather than <c>string?</c>, so the OpenAPI document lists their member names
+/// for Scalar to render. That costs a check: query binding goes through <c>Enum.TryParse</c>, which
+/// accepts numbers, so <c>?status=99</c> binds to an undefined member exactly as
+/// <c>JsonStringEnumConverter</c> does for a body — and <see cref="IssueService"/> rejects it. It also
+/// means an enum filter is <b>case-sensitive</b> and cannot be sent empty; a caller omits a filter it
+/// is not applying.
+/// </para>
+/// <para>
+/// No <c>label</c>: labels are specified and deliberately unimplemented. An unknown query parameter
+/// is discarded silently, so sending one returns unfiltered results rather than an error.
+/// </para>
+/// </remarks>
+public sealed record IssueQuery(
+    string? Q,
+    IssueType? Type,
+    IssueStatus? Status,
+    string? AssigneeId,
+    Guid? EpicId,
+    IssuePriority? Priority,
+    IssueSort? Sort,
+    int? Page,
+    int? PageSize
+)
+{
+    public const int DefaultPageSize = 25;
+    public const int MaxPageSize = 100;
+
+    /// <summary>The value of <c>assigneeId</c> that selects issues with no assignee.</summary>
+    public const string Unassigned = "unassigned";
+}
+
+// A validated search, as the repository receives it: every optional value is already resolved, so the
+// repository checks nothing and cannot disagree with the boundary about a default.
+//
+// Plain comments rather than the /// above, and the difference is the point: IssueQuery is the wire
+// contract and its XML docs become the OpenAPI parameter descriptions, while this record crosses no
+// HTTP boundary and documents nothing a caller can see.
+//
+// UnassignedOnly is separate from AssigneeId because they are three states, not two - no filter at
+// all, a named assignee, or explicitly nobody - and a nullable id carries only two.
+public sealed record IssueFilter(
+    string? Text,
+    IssueType? Type,
+    IssueStatus? Status,
+    Guid? AssigneeId,
+    bool UnassignedOnly,
+    Guid? EpicId,
+    IssuePriority? Priority,
+    IssueSort Sort,
+    int Page,
+    int PageSize
+);
+
+/// <summary>
+/// An issue as a list row. Narrower than <see cref="IssueResponse"/> on purpose: it omits
+/// <c>Description</c>, which maps to unbounded <c>text</c>, so a page of 25 rows or a full board does
+/// not ship hundreds of descriptions no list renders.
+/// </summary>
+public sealed record IssueSummary(
+    Guid Id,
+    string Key,
+    IssueType Type,
+    string Title,
+    IssueStatus Status,
+    IssuePriority Priority,
+    int? StoryPoints,
+    Guid? AssigneeId
+)
+{
+    public static IssueSummary From(Issue issue) =>
+        new(
+            issue.Id,
+            issue.Key,
+            issue.Type,
+            issue.Title,
+            issue.Status,
+            issue.Priority,
+            issue.StoryPoints,
+            issue.AssigneeId
+        );
+}
+
 /// <summary>An issue as the API returns it.</summary>
 public sealed record IssueResponse(
     Guid Id,

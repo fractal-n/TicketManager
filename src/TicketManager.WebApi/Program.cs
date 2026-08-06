@@ -8,6 +8,7 @@ using TicketManager.Infrastructure;
 using TicketManager.Infrastructure.Observability;
 using TicketManager.Infrastructure.Persistence;
 using TicketManager.WebApi.Auth;
+using TicketManager.WebApi.Boards;
 using TicketManager.WebApi.Common;
 using TicketManager.WebApi.Health;
 using TicketManager.WebApi.Issues;
@@ -163,6 +164,7 @@ if (app.Environment.IsDevelopment())
 
 app.MapUserEndpoints();
 app.MapIssueEndpoints();
+app.MapBoardEndpoints();
 
 app.MapHealthChecks(
         "/health",

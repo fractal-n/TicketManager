@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
+using TicketManager.Application.Common;
 using TicketManager.Application.Issues;
 using TicketManager.Domain.Issues;
 using TicketManager.Domain.Projects;
@@ -11,6 +12,152 @@ namespace TicketManager.WebApi.Integration.Tests.Issues;
 // and the two over-posting attempts that cannot be proven by reading a DTO.
 public class IssueEndpointTests : IntegrationTestBase
 {
+    // ---------------------------------------------------------------- search
+
+    // What this tier adds over IssueServiceTests, which already covers every validation rule: the
+    // query string actually binds, and the error paths a service test cannot reach - a binding failure
+    // that never enters application code, and a rejection travelling out as ProblemDetails.
+    //
+    // The last three also pin the two halves of the query-string contract, which are measured
+    // behaviour rather than a decision: an enum filter takes the member name exactly, and a filter you
+    // are not applying is omitted rather than sent empty.
+
+    [Fact]
+    public async Task Search_WithEveryFilterInTheQueryString_BindsEachOneOntoTheFilter()
+    {
+        IssueFilter? captured = null;
+
+        Factory
+            .IssueRepositoryMock.Setup(repository =>
+                repository.SearchAsync(It.IsAny<IssueFilter>(), It.IsAny<CancellationToken>())
+            )
+            .Callback<IssueFilter, CancellationToken>((filter, _) => captured = filter)
+            .ReturnsAsync(((IReadOnlyList<Issue>)[], 0));
+
+        var epicId = Guid.CreateVersion7();
+
+        var response = await AuthorizedClient.GetAsync(
+            $"/api/v1/issues?q=board&type=Bug&status=InReview&priority=Critical"
+                + $"&assigneeId=unassigned&epicId={epicId}&sort=Oldest&page=3&pageSize=7"
+        );
+
+        // Asserted before the filter, so a request that never reached the service reports the status
+        // it actually answered rather than an unhelpful "captured should not be null".
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+
+        // One test for nine assertions on purpose: the behaviour under test is [AsParameters] binding
+        // a record declared in the Application layer through its positional constructor, and nothing
+        // else in this suite exercises that. A property that silently failed to bind would look
+        // exactly like a filter the caller never sent, so splitting this into nine host boots would
+        // cost nine boots to say the same thing once.
+        var filter = captured.ShouldNotBeNull();
+        filter.Text.ShouldBe("board");
+        filter.Type.ShouldBe(IssueType.Bug);
+        filter.Status.ShouldBe(IssueStatus.InReview);
+        filter.Priority.ShouldBe(IssuePriority.Critical);
+        filter.UnassignedOnly.ShouldBeTrue();
+        filter.EpicId.ShouldBe(epicId);
+        filter.Sort.ShouldBe(IssueSort.Oldest);
+        filter.Page.ShouldBe(3);
+        filter.PageSize.ShouldBe(7);
+    }
+
+    [Fact]
+    public async Task Search_WithResults_ReturnsThemInsideTheEnvelope()
+    {
+        GivenSearchResult(
+            [TestIssues.Issue(key: "TM-7", status: IssueStatus.Todo)],
+            totalCount: 42
+        );
+
+        var response = await AuthorizedClient.GetAsync("/api/v1/issues?page=2&pageSize=5");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        var page = await response.Content.ReadFromJsonAsync<PagedResponse<IssueSummary>>(Json);
+        page!.Page.ShouldBe(2);
+        page.PageSize.ShouldBe(5);
+        // The total behind the filter, not the size of this page - the distinction a pager needs.
+        page.TotalCount.ShouldBe(42);
+        page.Items.ShouldHaveSingleItem().Key.ShouldBe("TM-7");
+    }
+
+    [Fact]
+    public async Task Search_WithAStatusThatIsNotAnEnumMember_Returns400CarryingATraceId()
+    {
+        var response = await AuthorizedClient.GetAsync("/api/v1/issues?status=Sideways");
+
+        // Query binding fails before any application code runs, so no service guard can produce this
+        // one and no unit test can reach it. It is here because the framework's own 400 still has to
+        // arrive as ProblemDetails with a traceId - exactly what registering UseExceptionHandler
+        // silently broke for malformed bodies in TM-005.
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
+        problem!.Extensions.ShouldContainKey("traceId");
+    }
+
+    [Fact]
+    public async Task Search_WithAPageSizeOverTheMaximum_Returns400NamingTheField()
+    {
+        var response = await AuthorizedClient.GetAsync(
+            $"/api/v1/issues?pageSize={IssueQuery.MaxPageSize + 1}"
+        );
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
+        problem!.Detail.ShouldNotBeNull().ShouldContain("pageSize");
+        problem.Extensions.ShouldContainKey("traceId");
+    }
+
+    [Fact]
+    public async Task Search_WithANumericStatus_Returns400NamingTheField()
+    {
+        var response = await AuthorizedClient.GetAsync("/api/v1/issues?status=99");
+
+        // Query binding goes through Enum.TryParse, which accepts numbers - so 99 binds to a member
+        // that does not exist and reaches the service, exactly as JsonStringEnumConverter lets
+        // {"type":99} through on a body. This is the assertion that makes OptionalDefined load-bearing
+        // rather than belt-and-braces, and it is measured here because no unit test can see the
+        // binding step that produces the undefined member in the first place.
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
+        problem!.Detail.ShouldNotBeNull().ShouldContain("status");
+    }
+
+    [Fact]
+    public async Task Search_WithALowerCaseStatus_Returns400BecauseEnumBindingIsCaseSensitive()
+    {
+        var response = await AuthorizedClient.GetAsync("/api/v1/issues?status=todo");
+
+        // Not the behaviour anyone would choose, and pinned rather than fixed: making the enums bind
+        // case-insensitively means binding them as strings, which drops the member names out of the
+        // OpenAPI document Scalar renders. The contract is the documented member name; this test is
+        // what stops a future reader assuming otherwise from the lower-case issue keys elsewhere.
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Search_WithAnEmptyFilterValue_Returns400SoAClientOmitsItInstead()
+    {
+        var response = await AuthorizedClient.GetAsync("/api/v1/issues?status=");
+
+        // A typed parameter cannot bind an empty value, and that is unavoidable for page and epicId
+        // however the enums are bound - so "omit what you are not filtering on" is the contract rather
+        // than a quirk of the enums. A UI clearing its "All statuses" dropdown drops the parameter.
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Search_WithoutAToken_Returns401()
+    {
+        var response = await UnauthorizedClient.GetAsync("/api/v1/issues");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
     // ---------------------------------------------------------------- create
 
     [Fact]
@@ -102,7 +249,7 @@ public class IssueEndpointTests : IntegrationTestBase
         // response is supposed to offer - which is why validation throws instead.
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
         problem!.Extensions.ShouldContainKey("traceId");
-        problem.Detail.ShouldContain("title");
+        problem.Detail.ShouldNotBeNull().ShouldContain("title");
     }
 
     // ------------------------------------------------------------ transition
@@ -141,8 +288,8 @@ public class IssueEndpointTests : IntegrationTestBase
 
         // Asserting on both state names rather than the whole sentence: the message has to stay
         // diagnostic, but its exact wording is allowed to change.
-        problem!.Detail.ShouldContain(nameof(IssueStatus.Backlog));
-        problem.Detail.ShouldContain(nameof(IssueStatus.Done));
+        problem!.Detail.ShouldNotBeNull().ShouldContain(nameof(IssueStatus.Backlog));
+        problem.Detail.ShouldNotBeNull().ShouldContain(nameof(IssueStatus.Done));
 
         // Every error response carries the TraceId - it is what lets a failing request name its own log
         // line. This is the assertion that proves the *exception* half of that loop, which nothing did
@@ -216,7 +363,7 @@ public class IssueEndpointTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
-        problem!.Detail.ShouldContain("TM-404");
+        problem!.Detail.ShouldNotBeNull().ShouldContain("TM-404");
         problem.Extensions.ShouldContainKey("traceId");
     }
 
@@ -261,7 +408,7 @@ public class IssueEndpointTests : IntegrationTestBase
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Json);
-        problem!.Detail.ShouldContain(unknown.ToString());
+        problem!.Detail.ShouldNotBeNull().ShouldContain(unknown.ToString());
     }
 
     // ---------------------------------------------------------------- update
@@ -336,6 +483,13 @@ public class IssueEndpointTests : IntegrationTestBase
                 repository.GetByKeyForUpdateAsync("TM", It.IsAny<CancellationToken>())
             )
             .ReturnsAsync(TestIssues.Project());
+
+    private void GivenSearchResult(IReadOnlyList<Issue> items, int totalCount) =>
+        Factory
+            .IssueRepositoryMock.Setup(repository =>
+                repository.SearchAsync(It.IsAny<IssueFilter>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync((items, totalCount));
 
     private void GivenIssue(Issue? issue) =>
         Factory

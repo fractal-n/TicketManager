@@ -15,7 +15,7 @@ Docker Compose (`db`, `api`, `dashboard`) · xUnit + Shouldly + Moq · CSharpier
 
 1. **No MCP servers.** No JIRA, Splunk, Datadog, Azure DevOps. Everything runs locally. → [rpiv-workflow](docs/rpiv-workflow.md)
 2. **Async only where real I/O happens** (EF, HTTP), always with a `CancellationToken`. `Domain` has zero `Task`-returning methods. Banned: `async void`, `Task.Run` for fake parallelism, `.Result`, `.Wait()`, `async` wrappers over `Task.FromResult`, fire-and-forget. → [coding-standards](docs/coding-standards.md)
-3. **No database in any test.** Moq the repository interfaces — no Testcontainers, no EF InMemory. Postgres is proven by `scripts/verify.ps1` during Validate. → [testing-guide](docs/testing-guide.md)
+3. **No database in any test.** Moq the repository interfaces — no Testcontainers, no EF InMemory. Postgres is proven by `scripts/verify.ps1` during Validate — and **a probe that cannot fail proves nothing**, so break the implementation once and watch it go red. → [testing-guide](docs/testing-guide.md)
 4. **Dependency direction:** `Domain` ← `Application` ← `Infrastructure` ← `WebApi`. Never reference downward.
 5. **Comments explain *why*, never *what*.** → [coding-standards](docs/coding-standards.md)
 6. **Log an exception exactly once**, at the layer that handles it. Log-and-rethrow is banned. → [coding-standards](docs/coding-standards.md)
@@ -32,7 +32,7 @@ Architectural constraints that are *not* listed here because they are settled de
 - **Opus owns the main loop** for the whole session — planning *and* core implementation. Delegation is the exception, justified per case.
 - Delegate to `sonnet` only when the work is **parallel** (3+ independent items), **cheap to verify** (tests against a written spec, mechanical refactors, doc sweeps), or **needs fresh context** (the pre-commit review).
 - Never delegate: domain invariants, ambiguous specs, or anything finishable in a handful of tool calls.
-- **I cannot change my own `effort`.** When a task warrants a different level, say so explicitly — name the level and the reason in one clause — then continue at the current setting unless told otherwise. `medium` for mechanical slices · `high` default, cross-layer wiring included · `xhigh` for domain invariants and migrations.
+- **I cannot change my own `effort`.** When a task warrants a different level, say so explicitly — name the level and the reason in one clause — then continue at the current setting unless told otherwise. `medium` for mechanical slices · `high` default, cross-layer wiring included · `xhigh` when a mistake would be **silent** — domain invariants, migrations, anything Validate would not catch.
 - **Review is two passes, both mandatory, never one instead of the other:**
   1. Read every changed file **end to end** yourself — not greps, not "tests are green".
   2. **Then** spawn `code-reviewer` on the diff. Fresh eyes beat curse-of-knowledge, and in practice this pass catches a lot that pass 1 misses.

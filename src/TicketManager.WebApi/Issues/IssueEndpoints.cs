@@ -22,6 +22,7 @@ public static class IssueEndpoints
         // documentation: reading this file alone should say whether the group is protected.
         var group = app.MapGroup("/api/v1/issues").WithTags("Issues").RequireAuthorization();
 
+        group.MapGet("", SearchAsync);
         group.MapPost("", CreateAsync);
         group.MapGet("{key}", GetAsync);
         group.MapPatch("{key}", UpdateAsync);
@@ -29,10 +30,32 @@ public static class IssueEndpoints
         group.MapPost("{key}/assign", AssignAsync);
         group.MapGet("{key}/activity", ListActivityAsync);
 
-        // No MapGet("") - searching, filtering and paging are TM-006, and an unmatched
-        // /api/v1/issues falls through to the catch-all in Program.cs as a 404.
         return group;
     }
+
+    /// <summary>
+    /// Searches issues. Every filter is optional and an absent one does not filter; results carry the
+    /// page, the page size, and the total the filter matched before paging.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>assigneeId</c> takes a user id or the literal <c>unassigned</c>. <c>epicId</c> matches the
+    /// whole subtree beneath an epic, not only its direct children. There is no <c>label</c> filter
+    /// yet — labels are specified and deliberately unimplemented, and an unknown query parameter is
+    /// discarded rather than refused, so sending one returns unfiltered results.
+    /// </para>
+    /// <para>
+    /// <b>Send an enum filter as the member name listed here, and omit a filter you are not applying
+    /// rather than sending it empty.</b> Query-string binding is case-sensitive, so <c>status=todo</c>
+    /// is a <c>400</c> where <c>status=Todo</c> is not, and no typed parameter can bind an empty value
+    /// — <c>?status=</c>, <c>?page=</c> and <c>?epicId=</c> are all refused.
+    /// </para>
+    /// </remarks>
+    private static async Task<Ok<PagedResponse<IssueSummary>>> SearchAsync(
+        [AsParameters] IssueQuery query,
+        IssueService service,
+        CancellationToken ct
+    ) => TypedResults.Ok(await service.SearchAsync(query, ct));
 
     /// <summary>Creates an issue. The reporter is the authenticated caller.</summary>
     private static async Task<Created<IssueResponse>> CreateAsync(

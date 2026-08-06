@@ -33,6 +33,7 @@ $incompleteLoginBody = '{"email":"alice@ticketmanager.local"}'
 
 # Seeded ids and rows the issue probes below lean on. DatabaseSeeder fixes both, so these mean the
 # same thing after a volume reset.
+$aliceId = '0199a000-0000-7000-8000-000000000001'
 $bobId = '0199a000-0000-7000-8000-000000000002'
 $unknownUserId = '00000000-0000-0000-0000-000000000000'
 
@@ -60,6 +61,10 @@ $injectionBody = '{"projectKey":"TM''--","type":"Task","title":"Injection probe"
 # unauthenticated 401 below be an assertion instead of a failure. BodyContains is asserted only when
 # present, and is what turns "the endpoint answered" into "the endpoint answered correctly" - a
 # transition returning 200 while writing nothing to Postgres is the failure this catches.
+#
+# BodyExcludes is the half a filter needs. A filter's failure mode is returning a row it should have
+# left out, and a presence-only assertion cannot see that: ?status=Done returning every issue in the
+# project satisfies BodyContains '"status":"Done"' perfectly.
 $probes = @(
     [pscustomobject]@{ Method = 'GET'; Path = '/alive'; Expect = 200; Auth = $false; Body = $null }
     [pscustomobject]@{ Method = 'GET'; Path = '/health'; Expect = 200; Auth = $false; Body = $null }
@@ -120,6 +125,56 @@ $probes = @(
     [pscustomobject]@{ Method = 'POST'; Path = '/api/v1/issues'; Label = '/api/v1/issues (SQL in projectKey)'; Expect = 404; Auth = $true; Body = $injectionBody }
     # Run straight after the injection attempt: the tables are still there.
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues/TM-1'; Label = 'TM-1 (after injection probe)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"key":"TM-1"') }
+
+    # ---- issues: search. Placed after the creates above so the paging checks at the end of this
+    # script have more Tasks than they page through.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues'; Label = '/api/v1/issues (search)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"page":1', '"pageSize":25', '"totalCount":') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues'; Label = '/api/v1/issues (no token)'; Expect = 401; Auth = $false; Body = $null; BodyContains = @('traceId') }
+    # ILIKE, not LIKE. Postgres LIKE is case-sensitive, so a lower-cased needle matching a stored
+    # upper-case key is the whole assertion of the second row - the first only proves title matching.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?q=transition'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('Add the transition table') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?q=tm-11'; Label = '?q=tm-11 (lower case key)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"key":"TM-11"') }
+    # The two LIKE wildcards, sent as themselves. %25 is a percent sign after URL decoding, and neither
+    # it nor an underscore appears in any seeded or probe-created title or key - so escaped, both match
+    # nothing. Unescaped they become the pattern %%% and %_%, which match every row in the table. Empty
+    # versus everything, which is why totalCount is asserted rather than the absence of some key.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?q=%25'; Label = '?q=%25 (literal percent)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"items":[]', '"totalCount":0') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?q=_'; Label = '?q=_ (literal underscore)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"items":[]', '"totalCount":0') }
+    # BodyExcludes is what makes these two assertions rather than smoke: a filter that ignored its
+    # argument entirely would satisfy BodyContains on its own.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?status=Done'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"status":"Done"'); BodyExcludes = @('"status":"Todo"', '"status":"Backlog"') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?type=Epic'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"type":"Epic"'); BodyExcludes = @('"type":"Task"', '"type":"Bug"') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?priority=Critical'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"priority":"Critical"'); BodyExcludes = @('"priority":"Low"') }
+    # IssueSummary carries no reporter, so Alice's id can only appear here as an assignee.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?assigneeId=unassigned'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"assigneeId":null'); BodyExcludes = @($aliceId) }
+    [pscustomobject]@{ Method = 'GET'; Path = ('/api/v1/issues?assigneeId=' + $bobId); Label = '?assigneeId=<bob>'; Expect = 200; Auth = $true; Body = $null; BodyContains = @($bobId); BodyExcludes = @('"assigneeId":null', $aliceId) }
+    # Labels are specified and deliberately unimplemented, and an unknown query parameter is discarded
+    # rather than refused - so this returns unfiltered results instead of a 400. Probed so the gap is
+    # observed behaviour rather than an assumption about minimal-API binding.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?label=bug&status=Done'; Label = '?label=bug (ignored)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"status":"Done"') }
+
+    # ---- issues: search, and the ways it is refused. The first two are different code paths that
+    # look identical from outside: binding fails before any application code runs, while a number
+    # binds to an undefined member and IssueService rejects it by name.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?status=Sideways'; Label = '?status=Sideways (unparseable)'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('traceId') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?status=99'; Label = '?status=99 (undefined member)'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('status', 'traceId') }
+    # Enum binding is case-sensitive and no typed parameter binds an empty value, so a client omits a
+    # filter it is not applying. Both are pinned here because both look like bugs to a reader who has
+    # met /api/v1/issues/tm-11 answering 200.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?status=todo'; Label = '?status=todo (wrong case)'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('traceId') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?status='; Label = '?status= (empty value)'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('traceId') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?page=0'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('page', 'traceId') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?pageSize=500'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('pageSize', 'traceId') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?assigneeId=alice'; Expect = 400; Auth = $true; Body = $null; BodyContains = @('assigneeId', 'traceId') }
+    # A page past the end is a legitimate request for an empty page, not an error - and it is the one
+    # that would answer 500 if the Skip arithmetic overflowed to a negative OFFSET.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/issues?page=100000&pageSize=100'; Label = '?page=100000 (past the end)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"items":[]') }
+
+    # ---- boards
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/TM'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"status":"Backlog"', '"status":"Todo"', '"status":"InProgress"', '"status":"InReview"', '"status":"Done"', '"projectKey":"TM"') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/tm'; Label = '/api/v1/boards/tm (lower case)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"projectKey":"TM"') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/ZZ'; Expect = 404; Auth = $true; Body = $null; BodyContains = @('ZZ', 'traceId') }
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/TM'; Label = '/api/v1/boards/TM (no token)'; Expect = 401; Auth = $false; Body = $null; BodyContains = @('traceId') }
 )
 
 if ($Paths) {
@@ -172,7 +227,7 @@ foreach ($probe in $probes) {
         $arguments['Body'] = $probe.Body
     }
 
-    if ($probe.BodyContains) {
+    if ($probe.BodyContains -or $probe.BodyExcludes) {
         $arguments['ReadBody'] = $true
     }
 
@@ -183,7 +238,7 @@ foreach ($probe in $probes) {
         $verdict = 'FAIL expected {0}' -f $probe.Expect
         $failed++
     }
-    elseif ($probe.BodyContains) {
+    elseif ($probe.BodyContains -or $probe.BodyExcludes) {
         # String.Contains, not -like: a needle carrying a bracket would be read as a wildcard class
         # and quietly match nothing.
         $missing = @()
@@ -193,8 +248,25 @@ foreach ($probe in $probes) {
             }
         }
 
+        $present = @()
+        foreach ($needle in $probe.BodyExcludes) {
+            if ($result.Body -and $result.Body.Contains($needle)) {
+                $present += $needle
+            }
+        }
+
+        # Both reported when both fail, so one run says everything wrong with the response rather than
+        # hiding the second half behind the first.
+        $problems = @()
         if ($missing.Count -gt 0) {
-            $verdict = 'FAIL body missing {0}' -f ($missing -join ' | ')
+            $problems += 'missing {0}' -f ($missing -join ' | ')
+        }
+        if ($present.Count -gt 0) {
+            $problems += 'should not contain {0}' -f ($present -join ' | ')
+        }
+
+        if ($problems.Count -gt 0) {
+            $verdict = 'FAIL body {0}' -f ($problems -join '; ')
             $failed++
         }
     }
@@ -212,9 +284,12 @@ foreach ($probe in $probes) {
     )
 }
 
-# The two probes that need more than one request in flight, or more than one request compared, so
-# they cannot be expressed as rows in the table above. Skipped without a token, because they would
-# report a misleading failure rather than a useful one.
+# The probes that need more than one request in flight, or more than one response compared, so they
+# cannot be expressed as rows in the table above. Skipped without a token, because they would report a
+# misleading failure rather than a useful one.
+#
+# The ordering here is load-bearing for the paging check: the burst and continuity probes below create
+# eight Tasks, and Test-PagingDisjoint walks nine rows of a type=Task filter.
 if ($token -and -not $Paths) {
     Write-Host ''
 
@@ -248,6 +323,80 @@ if ($token -and -not $Paths) {
         '{0,-6} {1,-38} {2}  {3}' -f
             'POST', 'key continuity across a 409', ("$($continuity.First) then $($continuity.Second), refused $($continuity.Rejected)"), $verdict
     )
+
+    # TM-006's exit criterion. Every key printed, because "the pages are disjoint" is a claim and the
+    # keys are the evidence - and because the keys move between runs as creates accumulate, so a reader
+    # comparing two validation.md files needs to see what was actually walked.
+    $paging = Test-PagingDisjoint -BaseUrl $BaseUrl -Token $token
+
+    $verdict = 'ok'
+    if (-not $paging.Disjoint -or -not $paging.FullPages -or -not $paging.StableTotal) {
+        $verdict = 'FAIL repeated, missing or short page'
+        $failed++
+    }
+
+    Write-Host (
+        '{0,-6} {1,-38} {2}  {3}' -f
+            'GET', 'paging disjoint, type=Task priority', ("$($paging.Keys) keys, $($paging.Distinct) distinct, total $($paging.Total)"), $verdict
+    )
+    foreach ($page in $paging.Pages) {
+        Write-Host ('       page {0}' -f $page)
+    }
+
+    # Three sorts, one function. Priority is the one that matters: it is stored as the enum name, so an
+    # ORDER BY on the column sorts alphabetically - Critical, High, Low, Medium - and that also puts
+    # Critical first, so the run-length output below is what tells the two apart. Medium must precede
+    # Low.
+    foreach ($sort in @('Priority', 'Oldest', 'Newest')) {
+        $order = Test-SortOrder -BaseUrl $BaseUrl -Token $token -Sort $sort
+
+        $verdict = 'ok'
+        if (-not $order.Ordered) {
+            $verdict = 'FAIL sequence is not in that order'
+            $failed++
+        }
+        elseif ($order.Truncated) {
+            # Reported rather than passed over: a partially-walked result is a weaker assertion than
+            # the one this probe claims to make, and silence would read as full coverage.
+            $verdict = 'ok, but stopped at the page cap - only a prefix was checked'
+        }
+
+        Write-Host (
+            '{0,-6} {1,-38} {2}  {3}' -f
+                'GET', ('sort=' + $sort), ("$($order.Count) rows"), $verdict
+        )
+        Write-Host ('       {0}' -f $order.Sequence)
+    }
+
+    # The epic subtree, which is the one clause whose EF translation was not obvious. Grandchildren
+    # present is what separates it from a direct-children query.
+    $subtree = Test-EpicSubtree -BaseUrl $BaseUrl -Token $token
+
+    $verdict = 'ok'
+    if ($subtree.Missing -or $subtree.Unexpected) {
+        $verdict = 'FAIL missing [{0}] unexpected [{1}]' -f $subtree.Missing, $subtree.Unexpected
+        $failed++
+    }
+
+    Write-Host (
+        '{0,-6} {1,-38} {2}  {3}' -f
+            'GET', 'epicId=TM-1 subtree', ("status $($subtree.Status)"), $verdict
+    )
+    Write-Host ('       keys {0}' -f $subtree.Keys)
+
+    $board = Test-BoardOrdering -BaseUrl $BaseUrl -Token $token
+
+    $verdict = 'ok'
+    if (-not $board.WorkflowOrder -or -not $board.Ascending) {
+        $verdict = 'FAIL columns out of workflow order or rows out of CreatedAt order'
+        $failed++
+    }
+
+    Write-Host (
+        '{0,-6} {1,-38} {2}  {3}' -f
+            'GET', 'board columns and row order', ("status $($board.Status)"), $verdict
+    )
+    Write-Host ('       {0}' -f $board.Columns)
 }
 
 if ($failed -gt 0) {

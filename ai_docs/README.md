@@ -92,6 +92,15 @@ honours only until a handler declines it. Found by `scripts/verify.ps1` on the f
 it landed a **written standard first** — the security rules in `CLAUDE.md` rule 10 and
 `coding-standards.md` § Security, in their own commit ahead of the code held to them.
 
+`TM-006-search-board` — `GET /issues` with its filter set and `GET /boards/{projectKey}`. 174 tests, no
+migration. The first unit whose interesting work was **the validation rather than the code**: all three
+of its failure modes are silent, so a green suite says nothing about any of them. `OrderBy` on an
+enum stored via `HasConversion<string>()` sorts alphabetically — and alphabetical *also* puts `Critical`
+first, so the obvious probe passes against the broken version. That was settled by shipping the naive
+`OrderBy` to the container on purpose and watching the probe go red while all 174 tests stayed green,
+which is now a written rule: where a probe guards something no test can reach, break the implementation
+once before trusting it.
+
 `TM-003-persistence-observability` — the database, the seeder, and the log every later unit will debug
 through. The first unit where most of the work is **unreachable by any test at all**: the `DbContext`,
 the configurations, the migration, the seeder and the three health checks each need a database, which

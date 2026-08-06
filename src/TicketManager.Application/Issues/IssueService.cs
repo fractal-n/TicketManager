@@ -100,6 +100,32 @@ public sealed class IssueService(
         return response;
     }
 
+    public async Task<PagedResponse<IssueSummary>> SearchAsync(
+        IssueQuery query,
+        CancellationToken ct
+    )
+    {
+        var started = Stopwatch.GetTimestamp();
+        var filter = ToFilter(query);
+
+        var (matched, totalCount) = await issues.SearchAsync(filter, ct);
+        var items = matched.Select(IssueSummary.From).ToList();
+
+        // Logged, unlike GetAsync: the count and the requested page are what a wrong filter or a
+        // wrong page shows up in, and neither is recoverable from the request-outcome line.
+        logger.LogInformation(
+            "Searched issues, {MatchCount} of {TotalCount} on page {Page} sized {PageSize} sorted {IssueSort}, ElapsedMs: {ElapsedMs}",
+            items.Count,
+            totalCount,
+            filter.Page,
+            filter.PageSize,
+            filter.Sort,
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds
+        );
+
+        return new PagedResponse<IssueSummary>(items, filter.Page, filter.PageSize, totalCount);
+    }
+
     // No log line and no Stopwatch: a read decides nothing, and the per-request outcome already comes
     // from UseSerilogRequestLogging. An Information line here would double every issue fetch.
     public async Task<IssueResponse> GetAsync(string key, CancellationToken ct) =>
@@ -300,12 +326,89 @@ public sealed class IssueService(
             Stopwatch.GetElapsedTime(started).TotalMilliseconds
         );
 
-        // Enveloped and unpaged, like UserService.ListAsync. One issue's history is small in this
-        // application, paging arrives with the rest of it in TM-006, and the envelope is already the
-        // shape that change needs - so adding page and pageSize later is additive rather than
-        // breaking. Recorded as a known limit in docs/architecture.md rather than left implicit.
+        // Enveloped and unpaged, like UserService.ListAsync, and it stayed that way when paging
+        // arrived on SearchAsync above: one issue's history is small in this application, and the
+        // envelope is already the shape that change needs - so adding page and pageSize later is
+        // additive rather than breaking. Recorded as a known limit in docs/architecture.md § Contracts
+        // rather than left implicit.
         return new PagedResponse<ActivityResponse>(items, 1, items.Count, items.Count);
     }
+
+    // Every optional value is resolved here rather than in the repository, so there is one place a
+    // default lives and no chance of the boundary and the query disagreeing about what page 0 means.
+    private static IssueFilter ToFilter(IssueQuery query)
+    {
+        // Blank is absent, not invalid: a cleared search box posts q= and asking for everything is a
+        // legitimate request. Bounded against the title width because a longer needle cannot match a
+        // title or a key, so the ceiling is the column's rather than a number invented here.
+        var text = string.IsNullOrWhiteSpace(query.Q)
+            ? null
+            : RequireText(query.Q, "q", Issue.TitleMaxLength);
+
+        var (assigneeId, unassignedOnly) = ParseAssignee(query.AssigneeId);
+
+        var page = query.Page ?? 1;
+
+        if (page < 1)
+        {
+            throw new ValidationException("page must be 1 or greater.");
+        }
+
+        var pageSize = query.PageSize ?? IssueQuery.DefaultPageSize;
+
+        if (pageSize < 1 || pageSize > IssueQuery.MaxPageSize)
+        {
+            throw new ValidationException(
+                $"pageSize must be between 1 and {IssueQuery.MaxPageSize}, but was {pageSize}."
+            );
+        }
+
+        return new IssueFilter(
+            text,
+            OptionalDefined(query.Type, "type"),
+            OptionalDefined(query.Status, "status"),
+            assigneeId,
+            unassignedOnly,
+            query.EpicId,
+            OptionalDefined(query.Priority, "priority"),
+            // Spelled out for the reason CreateAsync gives: inference cannot reach T? from a
+            // non-nullable argument. Defaulted before the check so both paths are range-checked.
+            RequireDefined<IssueSort>(query.Sort ?? IssueSort.Newest, "sort"),
+            page,
+            pageSize
+        );
+    }
+
+    // Three states out of one parameter: no filter, a named assignee, or explicitly nobody. The
+    // rejected value is not echoed back - the field name is enough, and an unbounded query value in a
+    // response body is the reflection docs/coding-standards.md § Security bounds elsewhere.
+    private static (Guid? AssigneeId, bool UnassignedOnly) ParseAssignee(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return (null, false);
+        }
+
+        var trimmed = value.Trim();
+
+        if (trimmed.Equals(IssueQuery.Unassigned, StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, true);
+        }
+
+        return Guid.TryParse(trimmed, out var assigneeId)
+            ? (assigneeId, false)
+            : throw new ValidationException(
+                $"assigneeId must be a user id or '{IssueQuery.Unassigned}'."
+            );
+    }
+
+    // The nullable sibling of RequireDefined, for a filter where absent legitimately means "do not
+    // filter on this". The IsDefined half still applies: query binding goes through Enum.TryParse,
+    // which accepts numbers just as JsonStringEnumConverter does, so ?status=99 arrives as a member
+    // no switch handles.
+    private static T? OptionalDefined<T>(T? value, string field)
+        where T : struct, Enum => value is null ? null : RequireDefined(value, field);
 
     private async Task<Issue> FindAsync(string key, CancellationToken ct)
     {

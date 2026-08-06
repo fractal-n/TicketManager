@@ -31,6 +31,7 @@ This is the most consequential decision in the suite, and the one most likely to
 
 - EF throws `InvalidOperationException` at **runtime** when it cannot translate an expression. A Moq'd repository returning a `List<Issue>` never encounters this, so a new filter can pass every test and still 500 in the running app.
 - `OrderBy(x => x.Priority).Skip(20).Take(20)` over a non-unique sort key silently returns duplicated and missing rows across pages. LINQ-to-Objects against a mock happens to behave; Postgres makes no such promise.
+- `OrderBy` on a column mapped with `HasConversion<string>()` sorts by the **stored name**, so ordering an enum sorts alphabetically rather than by the enum. It compiles, translates, returns `200`, and is wrong. → [coding-standards.md](coding-standards.md#a-string-converter-also-changes-how-the-column-sorts)
 - Npgsql throws on a `DateTime` with `Kind = Unspecified` written to `timestamptz`.
 
 So the risk is real and it is **per-query**, not one-time. The reason it still does not justify database tests is that **the RPIV Validate phase already covers it**: every unit of work must produce evidence against the running stack, which means real Postgres, on exactly the paths that unit touched. It is mandatory, proportional to actual change, and needs no maintenance.
@@ -39,6 +40,7 @@ So the risk is real and it is **per-query**, not one-time. The reason it still d
 
 1. **Every paged query appends a unique tiebreaker** (`.ThenBy(x => x.Id)`). Non-deterministic paging is the one failure a mock actively conceals — it returns a `List<>` in a stable order and Postgres makes no such promise.
 2. **`scripts/verify.ps1` must exercise the queries a unit of work touched**, not just its writes. A create that returns `201` proves nothing about the search filter you also changed.
+3. **A probe has to be able to fail.** Two shapes of false comfort showed up in TM-006, and both looked like coverage. A presence-only assertion cannot see a filter returning rows it should have excluded — `?status=Done` returning the whole table satisfies `BodyContains '"status":"Done"'` perfectly, which is what `BodyExcludes` exists for. And the alphabetical priority ordering above *also* puts `Critical` first, so "the top row is Critical" passes against it; only the Medium-before-Low pair discriminates. Where a probe guards something a test structurally cannot reach, break the implementation once and watch the probe go red before trusting it.
 
 Also rejected: **EF's InMemory provider**. It has no foreign-key enforcement, no transactions, and different LINQ translation, so tests that pass against it can fail in the app. Microsoft advises against it for exactly this. If a database tier is ever added, it uses real Postgres, never InMemory.
 

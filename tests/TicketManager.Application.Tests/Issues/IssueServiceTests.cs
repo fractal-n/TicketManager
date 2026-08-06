@@ -207,6 +207,223 @@ public class IssueServiceTests
         );
     }
 
+    // ---------------------------------------------------------------- search
+
+    // Everything below asserts on the IssueFilter the service handed the repository, because that
+    // record IS this method's output: the ordering and the SQL are the repository's, and no mock can
+    // reach them. What a mocked repository can prove is that a default was decided here rather than
+    // left for a query to guess at. -> docs/testing-guide.md, and scripts/verify.ps1 for the rest.
+
+    [Fact]
+    public async Task SearchAsync_WithNoParameters_DefaultsToPageOneAndTheDefaultPageSize()
+    {
+        var filter = await CapturedFilter(NewQuery());
+
+        filter.Page.ShouldBe(1);
+        filter.PageSize.ShouldBe(IssueQuery.DefaultPageSize);
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithNoSort_DefaultsToNewestRatherThanTheEnumsZeroValue()
+    {
+        var filter = await CapturedFilter(NewQuery(sort: null));
+
+        // Newest happens to be IssueSort's ordinal zero, so this assertion cannot tell a decision
+        // from an accident today. It is here because the reverse is what bit CreateIssueRequest: if
+        // a member is ever added ahead of Newest, an omitted sort silently becomes that member and
+        // this test is the only thing that would notice.
+        filter.Sort.ShouldBe(IssueSort.Newest);
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithNoFilters_FiltersOnNothing()
+    {
+        var filter = await CapturedFilter(NewQuery());
+
+        filter.Text.ShouldBeNull();
+        filter.Type.ShouldBeNull();
+        filter.Status.ShouldBeNull();
+        filter.AssigneeId.ShouldBeNull();
+        filter.UnassignedOnly.ShouldBeFalse();
+        filter.EpicId.ShouldBeNull();
+        filter.Priority.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithMoreMatchesThanFitOnAPage_ReportsTheTotalNotTheRowCount()
+    {
+        GivenSearchResult([NewIssue()], totalCount: 87);
+
+        var page = await Service().SearchAsync(NewQuery(pageSize: 25), CancellationToken.None);
+
+        // The distinction that matters to a pager: one row on this page, 87 rows behind the filter.
+        page.Items.Count.ShouldBe(1);
+        page.TotalCount.ShouldBe(87);
+        page.PageSize.ShouldBe(25);
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithResults_MapsThemToSummaries()
+    {
+        GivenSearchResult([NewIssue(title: "Ship the board")], totalCount: 1);
+
+        var page = await Service().SearchAsync(NewQuery(), CancellationToken.None);
+
+        var summary = page.Items.ShouldHaveSingleItem();
+        summary.Key.ShouldBe("TM-1");
+        summary.Title.ShouldBe("Ship the board");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task SearchAsync_WithBlankText_TreatsItAsAbsentRatherThanRejectingIt(string q)
+    {
+        // A cleared search box posts q=, and asking for everything is a legitimate request.
+        var filter = await CapturedFilter(NewQuery(q: q));
+
+        filter.Text.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithSurroundingWhitespaceInTheText_TrimsIt()
+    {
+        var filter = await CapturedFilter(NewQuery(q: "  board  "));
+
+        filter.Text.ShouldBe("board");
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithTextOverTheTitleWidth_ThrowsValidation()
+    {
+        var q = new string('x', Issue.TitleMaxLength + 1);
+
+        // A needle longer than the widest column it searches cannot match anything, so the bound is
+        // the column's rather than a number invented for the query string.
+        await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(q: q), CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithTheUnassignedSentinel_FiltersOnNobodyRatherThanOnNoFilter()
+    {
+        var filter = await CapturedFilter(NewQuery(assigneeId: IssueQuery.Unassigned));
+
+        // Both assertions are the behaviour: a null id alone is indistinguishable from "no assignee
+        // filter at all", which is why the flag exists beside it.
+        filter.UnassignedOnly.ShouldBeTrue();
+        filter.AssigneeId.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithTheUnassignedSentinelInAnyCase_StillMatches()
+    {
+        var filter = await CapturedFilter(NewQuery(assigneeId: "Unassigned"));
+
+        filter.UnassignedOnly.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithAnAssigneeId_FiltersOnThatUser()
+    {
+        var filter = await CapturedFilter(NewQuery(assigneeId: AssigneeId.ToString()));
+
+        filter.AssigneeId.ShouldBe(AssigneeId);
+        filter.UnassignedOnly.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithAnAssigneeIdThatIsNotAGuid_ThrowsValidation()
+    {
+        var exception = await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(assigneeId: "alice"), CancellationToken.None)
+        );
+
+        exception.Message.ShouldContain("assigneeId");
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithAnAssigneeIdThatIsNotAGuid_DoesNotEchoTheValueBack()
+    {
+        var exception = await Should.ThrowAsync<ValidationException>(() =>
+            Service()
+                .SearchAsync(NewQuery(assigneeId: "<script>alice</script>"), CancellationToken.None)
+        );
+
+        // The detail reaches a ProblemDetails body, and a query value is unbounded. The field name
+        // and the accepted forms are enough to fix the request.
+        exception.Message.ShouldNotContain("script");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task SearchAsync_WithAPageBelowOne_ThrowsValidation(int page)
+    {
+        await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(page: page), CancellationToken.None)
+        );
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(IssueQuery.MaxPageSize + 1)]
+    public async Task SearchAsync_WithAPageSizeOutsideTheAllowedRange_ThrowsValidation(int pageSize)
+    {
+        var exception = await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(pageSize: pageSize), CancellationToken.None)
+        );
+
+        exception.Message.ShouldContain("pageSize");
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithTheMaximumPageSize_IsAccepted()
+    {
+        // The boundary itself, because an off-by-one in the range check is invisible from either side.
+        var filter = await CapturedFilter(NewQuery(pageSize: IssueQuery.MaxPageSize));
+
+        filter.PageSize.ShouldBe(IssueQuery.MaxPageSize);
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithAStatusOutsideTheEnum_ThrowsValidation()
+    {
+        // Query binding goes through Enum.TryParse, which accepts numbers, so ?status=99 arrives as
+        // an undefined member exactly as a JSON body would. The same trap in a second place.
+        await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(status: (IssueStatus)99), CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithATypeOutsideTheEnum_ThrowsValidation() =>
+        await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(type: (IssueType)99), CancellationToken.None)
+        );
+
+    [Fact]
+    public async Task SearchAsync_WithAPriorityOutsideTheEnum_ThrowsValidation() =>
+        await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(priority: (IssuePriority)99), CancellationToken.None)
+        );
+
+    [Fact]
+    public async Task SearchAsync_WithASortOutsideTheEnum_ThrowsValidation() =>
+        await Should.ThrowAsync<ValidationException>(() =>
+            Service().SearchAsync(NewQuery(sort: (IssueSort)99), CancellationToken.None)
+        );
+
+    [Fact]
+    public async Task SearchAsync_WithAStatusInsideTheEnum_PassesItThrough()
+    {
+        var filter = await CapturedFilter(NewQuery(status: IssueStatus.InReview));
+
+        filter.Status.ShouldBe(IssueStatus.InReview);
+    }
+
     // ------------------------------------------------------------------- get
 
     [Fact]
@@ -561,6 +778,32 @@ public class IssueServiceTests
             .Setup(repository => repository.GetByKeyAsync(key, It.IsAny<CancellationToken>()))
             .ReturnsAsync(issue);
 
+    private void GivenSearchResult(IReadOnlyList<Issue> items, int totalCount) =>
+        _issues
+            .Setup(repository =>
+                repository.SearchAsync(It.IsAny<IssueFilter>(), It.IsAny<CancellationToken>())
+            )
+            .ReturnsAsync((items, totalCount));
+
+    // Runs a search and returns the filter the repository was handed. An unconfigured Moq returns a
+    // default tuple - an empty list and zero - which is a legitimate "nothing matched", so the tests
+    // that only care about the filter need no arrangement at all.
+    private async Task<IssueFilter> CapturedFilter(IssueQuery query)
+    {
+        IssueFilter? captured = null;
+
+        _issues
+            .Setup(repository =>
+                repository.SearchAsync(It.IsAny<IssueFilter>(), It.IsAny<CancellationToken>())
+            )
+            .Callback<IssueFilter, CancellationToken>((filter, _) => captured = filter)
+            .ReturnsAsync(((IReadOnlyList<Issue>)[], 0));
+
+        await Service().SearchAsync(query, CancellationToken.None);
+
+        return captured.ShouldNotBeNull();
+    }
+
     private void GivenUserExists(Guid id) =>
         _users
             .Setup(repository => repository.ExistsAsync(id, It.IsAny<CancellationToken>()))
@@ -589,6 +832,20 @@ public class IssueServiceTests
         IssuePriority? priority = IssuePriority.High,
         string? parentKey = null
     ) => new(projectKey, type, title, Description: null, priority, parentKey);
+
+    // Every parameter defaults to absent, which is what the query string looks like with no filters
+    // applied - so each test names only the one value it is about.
+    private static IssueQuery NewQuery(
+        string? q = null,
+        IssueType? type = null,
+        IssueStatus? status = null,
+        string? assigneeId = null,
+        Guid? epicId = null,
+        IssuePriority? priority = null,
+        IssueSort? sort = null,
+        int? page = null,
+        int? pageSize = null
+    ) => new(q, type, status, assigneeId, epicId, priority, sort, page, pageSize);
 
     private static UpdateIssueRequest NewUpdate(
         Patched<string?> title = default,

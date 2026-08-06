@@ -13,7 +13,8 @@
 // DomainException to 409, and stamps the TraceId while doing it.
 //
 // This shape now exists for real in src/TicketManager.WebApi/Issues/IssueEndpoints.cs, which
-// is the authority when the two disagree. SearchAsync is still specification (TM-006).
+// is the authority when the two disagree. Every handler below now has a counterpart there,
+// SearchAsync included; the real one binds [AsParameters] IssueQuery exactly as shown.
 
 namespace TicketManager.WebApi.Issues;
 

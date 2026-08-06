@@ -9,6 +9,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using TicketManager.Application.Activities;
 using TicketManager.Application.Auth;
+using TicketManager.Application.Boards;
 using TicketManager.Application.Common;
 using TicketManager.Application.Issues;
 using TicketManager.Application.Projects;
@@ -74,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<AuthService>();
         services.AddScoped<UserService>();
         services.AddScoped<IssueService>();
+        services.AddScoped<BoardService>();
 
         return services;
     }

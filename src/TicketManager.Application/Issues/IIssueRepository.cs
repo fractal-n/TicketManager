@@ -17,6 +17,27 @@ public interface IIssueRepository
     /// </remarks>
     Task<Issue?> GetByKeyAsync(string key, CancellationToken ct);
 
+    /// <summary>
+    /// One page of issues matching <paramref name="filter"/>, with the total the filter matched
+    /// before paging.
+    /// </summary>
+    /// <remarks>
+    /// The filter arrives fully resolved, so implementations apply it and never default anything.
+    /// <b>Every ordering must end in a unique tiebreaker</b> — a sort over a non-unique key silently
+    /// repeats and drops rows across pages, and a mocked repository returning a <c>List&lt;&gt;</c>
+    /// cannot show it. Only <c>scripts/verify.ps1</c> can.
+    /// </remarks>
+    Task<(IReadOnlyList<Issue> Items, int TotalCount)> SearchAsync(
+        IssueFilter filter,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Every issue in a project, ordered by <c>CreatedAt</c> then <c>Id</c> — the order the board's
+    /// columns are built from. Unpaged: the caller groups the rows into columns.
+    /// </summary>
+    Task<IReadOnlyList<Issue>> ListForBoardAsync(Guid projectId, CancellationToken ct);
+
     /// <summary>Stages a new issue. Nothing is written until the unit of work saves.</summary>
     void Add(Issue issue);
 }

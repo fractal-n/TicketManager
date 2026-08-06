@@ -32,4 +32,16 @@ internal sealed class ProjectRepository(AppDbContext db) : IProjectRepository
 
         return locked.FirstOrDefault();
     }
+
+    public async Task<Project?> GetByKeyAsync(string key, CancellationToken ct)
+    {
+        var normalised = key.Trim().ToUpperInvariant();
+
+        // Plain LINQ and AsNoTracking, unlike the method above: there is no sequence to protect here,
+        // so there is no FOR UPDATE to keep out of a composed query and nothing for the change tracker
+        // to hold. Reusing the locking read for a board load would serialise every create behind it.
+        return await db
+            .Projects.AsNoTracking()
+            .FirstOrDefaultAsync(project => project.Key == normalised, ct);
+    }
 }

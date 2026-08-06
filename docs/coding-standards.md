@@ -243,6 +243,49 @@ every later read produces a value no `switch` handles. **`Enum.IsDefined` at the
 The same shape applies to any converted or bounded column: the type system stops checking at the edge
 of the conversion.
 
+**A query string is the same boundary as a body, and is checked the same way.** Minimal-API binding for
+an enum goes through `Enum.TryParse`, which also accepts numbers, so `?status=99` arrives as
+`(IssueStatus)99` exactly as `{"type":99}` does. Two differences are worth knowing before designing a
+filter set, because both are measured behaviour rather than choices: query binding is
+**case-sensitive** — `?status=todo` is a `400` where `?status=Todo` is not — and no typed parameter can
+bind an **empty** value, so `?status=`, `?page=` and `?epicId=` are all refused. A caller therefore
+omits a filter it is not applying. That is the contract on `GET /issues`; a shape error answers `400`
+from the framework with a `TraceId` and no `detail`, while a well-shaped invalid value answers `400`
+from the service naming the field.
+
+### A string converter also changes how the column sorts
+
+The other half of `HasConversion<string>()`, and the more expensive half, because it is silent and the
+wrong version looks right.
+
+EF applies the converter to **ordering**, not only to comparison. `Priority` is stored as the enum
+name, so `OrderBy(issue => issue.Priority)` becomes `ORDER BY priority` over a `varchar` and sorts
+**alphabetically**:
+
+```
+alphabetical   Critical, High, Low,    Medium
+IssuePriority  Critical, High, Medium, Low        (Low=0 … Critical=3, reversed for urgency)
+```
+
+Three properties make this worse than an ordinary bug:
+
+- **Nothing warns.** It compiles, translates, and returns `200`.
+- **No test can see it.** `testing-guide.md` forbids a database, so ordering lives in a mocked
+  repository that never runs an `ORDER BY`. Measured, not assumed: every test in the suite passed
+  against the broken version.
+- **The obvious check passes against it.** Alphabetical *also* puts `Critical` first, so a probe
+  asserting "the top row is Critical" confirms nothing. Only the **Medium-before-Low** pair separates
+  the two orderings.
+
+The fix is an explicit rank in the `OrderBy`, which EF translates to a `CASE` —
+`IssueRepository.Order` is the worked example. It cannot `throw` on an unhandled member the way a
+`switch` arm can, because EF translates no `throw` inside an expression tree, so the fall-through arm
+is named in a comment instead.
+
+**The general rule: whenever you sort on a converted column, sort on something whose SQL ordering you
+have actually looked at**, and write the probe against the pair of values that discriminates rather
+than the first row.
+
 ### Bad input gets a 400, not a 500
 
 Bound at the boundary what the column bounds in the database, or Postgres raises the error instead and
@@ -318,3 +361,17 @@ PowerShell accepts smart quotes as string delimiters. An em-dash inside a double
 Comments survive it — `#` runs to end of line regardless — which is exactly what makes this a trap rather than a build break: the file works until someone puts a dash in a message. Keep `.ps1` ASCII throughout, so there is nothing to promote later. `-` for a dash, `...` for an ellipsis, and name a section rather than using `§`.
 
 A BOM would also fix the decoding, and is rejected: it holds only until some tool rewrites the file without one, and then the failure returns silently. Symptom-to-cause mapping is in [ops-runbook.md](ops-runbook.md).
+
+### A `.ps1` local cannot differ from a parameter by case alone
+
+**PowerShell variable names are case-insensitive, so `$pages` and a `[int]$Pages` parameter are the same variable.** Assigning an array to the local therefore fails the *parameter's* type constraint:
+
+```powershell
+function Test-Thing {
+    param([int]$Pages = 3)
+    $pages = @()        # same variable - "Cannot convert System.Object[] to System.Int32"
+```
+
+What makes it a trap rather than a typo is the diagnostic. The error is reported against the **call site**, with no line number inside the function and no mention of the assignment, so it reads as a bad argument from the caller — which is where you then go looking. It also parses clean, so no `-Check` or lint pass catches it.
+
+Same family as the ASCII rule above: legal to write, invisible until it runs, and the message points somewhere other than the cause. Give a local a distinct **word**, not a distinct case — `$pageKeys`, not `$pages`.

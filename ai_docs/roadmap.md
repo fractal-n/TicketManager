@@ -150,17 +150,47 @@ under a comment insisting one was required, so copying it reproduced the exact b
 prevent, and `endpoint-group.cs` declared the request DTOs in a WebApi namespace the service cannot
 reference.
 
-### TM-006 — Search, filter, paging, and the board
+### TM-006 — Search, filter, paging, and the board ✅ done
 
-`GET /issues` with the full filter set, the enveloped paged response, and `GET /boards/{projectKey}`
-returning columns ordered by `CreatedAt, Id`.
+`GET /issues` with the filter set, `IssueQuery` and the validated `IssueFilter` behind it,
+`IssueSummary`, the `Boards` feature folder through all four layers, and three new repository methods.
+No migration: the schema stays at four tables.
 
-Ends when: `scripts/verify.ps1` probes page 2 of a filtered multi-page result and the rows neither
-repeat nor go missing.
+Ended as specified: three pages of a filtered, four-valued sort return nine distinct keys with a
+`totalCount` that does not move. **174 tests, up from 128.**
 
-**The one to be careful in.** Every failure the test suite deliberately cannot catch lives here —
-EF translation failures and non-deterministic paging. The tiebreaker rule is not optional, and the
-validation must probe paging specifically rather than just proving `200`.
+**The care it wanted was in the validation, not the code.** The endpoints are unremarkable; what this
+unit is actually about is that its three failure modes are all silent, so a green suite says nothing:
+
+- **`OrderBy` on a `HasConversion<string>()` enum sorts alphabetically** — `Critical, High, Low,
+  Medium` where the enum means `Critical, High, Medium, Low`. Found by reading `IssueConfiguration`
+  during Research rather than by a failure. It needs an explicit rank translated to a `CASE`, and the
+  rank cannot `throw` on an unhandled member the way the surrounding `switch` does, because EF
+  translates no `throw` inside an expression tree.
+- **Alphabetical also puts `Critical` first**, so the obvious probe passes against the broken version.
+  Only the **Medium-before-Low** pair discriminates.
+- Both were **measured, not argued**: the naive `OrderBy` was shipped to the container on purpose, and
+  the probe went red while all 174 tests stayed green.
+
+That last step is the transferable part and is now a rule in
+[testing-guide.md](../docs/testing-guide.md) — where a probe guards something no test can reach, break
+the implementation once and watch it go red. `verify.ps1` also grew `BodyExcludes`, because a filter's
+failure mode is *including* a row and presence-only assertions cannot see it.
+
+**Two things behaved differently from what the plan assumed**, both measured against the real pipeline
+with a throwaway `[Theory]`: query-string enum binding is **case-sensitive** (`?type=bug` is a `400`),
+and no typed parameter binds an **empty** value, so a client omits a filter rather than sending
+`?status=`. `?status=99` does bind to an undefined member, which is what makes the `Enum.IsDefined`
+check load-bearing rather than belt-and-braces — the `JsonStringEnumConverter` trap from TM-005, in a
+second place. The typed-enum decision stood: a shape error on `page` or `epicId` cannot do better than
+the framework's anonymous `400` either way, so making only the enums strings would have broken that
+consistency rather than improved it.
+
+**It also added a probe the plan did not name**, from reviewing its own code: `EscapeLikePattern` had
+no coverage, and `?q=%25` returning nothing rather than everything is the sharpest assertion available
+for it. Lessons are in [coding-standards.md](../docs/coding-standards.md) — including a PowerShell one
+that cost twenty minutes, that a `.ps1` local cannot differ from a parameter by case alone —
+[architecture.md](../docs/architecture.md) and [testing-guide.md](../docs/testing-guide.md).
 
 ### TM-007 — React UI
 
@@ -191,11 +221,11 @@ already says is how the two drift apart.
   only way it can be: the dashboard is a browser UI with no query API, so an agent can prove the
   export is wired and never that a span appeared. Note retired — but the asymmetry is permanent, so
   any future claim about the dashboard needs a human to make it.
-- **The dashboard should no longer be sparse, but only a human can confirm it.** TM-005 put real
-  requests over real queries — `scripts/verify.ps1` alone issues 35 of them — so the condition that
-  kept it empty is gone. Whether spans now render is a browser observation, and the permanent
-  asymmetry above applies: an agent proves the export is wired and never that a span appeared. One
-  look at <http://localhost:18888> after a `verify.ps1` run closes this.
+- **The dashboard should no longer be sparse, but only a human can confirm it.** TM-006 took
+  `scripts/verify.ps1` to 59 table probes plus five multi-request checks, well past TM-005's 35, so the
+  condition that kept it empty is long gone. Whether spans now render is a browser observation, and the
+  permanent asymmetry above applies: an agent proves the export is wired and never that a span
+  appeared. One look at <http://localhost:18888> after a `verify.ps1` run closes this.
 - **All seven script contracts are now proven.** Exit codes were measured directly rather than
   through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes every
   reading look like 0. `migrate.ps1` is exercised on all three verbs; `format.ps1 -Check` was caught
@@ -213,6 +243,10 @@ already says is how the two drift apart.
   `Bearer` scheme, but whether the field is actually filled is a browser observation, and the same
   asymmetry as the dashboard applies: an agent can prove the wiring and never the rendering. Needs a
   human eye.
+- **The `label` filter is listed on `GET /issues` and has no producer**, in the same spirit as `403` and
+  `422` above — but it differs in one way worth knowing: an unknown query parameter is **discarded**
+  rather than refused, so `?label=bug` returns *unfiltered* results instead of a `400`. It arrives with
+  Labels. `verify.ps1` probes the current behaviour so the gap is observed rather than assumed.
 - **`CustomWebApplicationFactory` is complete for every repository that exists.** TM-005 added mocks for
   `IIssueRepository`, `IProjectRepository`, `IActivityRepository` and `IUnitOfWork`, a
   `WrittenActivities` list so a test can read what a mutation recorded, and `Json` on

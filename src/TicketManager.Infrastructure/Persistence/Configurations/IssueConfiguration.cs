@@ -76,7 +76,8 @@ internal sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
 
         builder.HasIndex(issue => issue.Key).IsUnique();
 
-        // The board query filters on both and nothing else, so one composite beats two singles.
+        // Composite rather than two singles: the leading column serves the board, which filters on
+        // ProjectId alone and groups the rows in memory, and the pair serves a status-filtered search.
         builder.HasIndex(issue => new { issue.ProjectId, issue.Status });
 
         // No navigation properties on Issue, so each relationship is stated from this side alone.

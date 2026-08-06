@@ -16,4 +16,11 @@ public interface IProjectRepository
     /// where two creates receive the same key.
     /// </remarks>
     Task<Project?> GetByKeyForUpdateAsync(string key, CancellationToken ct);
+
+    /// <summary>
+    /// Finds a project by key, or null. Takes no lock, which is the whole reason it exists beside the
+    /// method above: a board load has nothing to serialise against, and reusing the locking read would
+    /// block every create for the duration of the board query.
+    /// </summary>
+    Task<Project?> GetByKeyAsync(string key, CancellationToken ct);
 }
