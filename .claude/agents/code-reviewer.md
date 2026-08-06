@@ -36,7 +36,9 @@ Read `CLAUDE.md`, `docs/coding-standards.md`, and `docs/architecture.md` before 
 
 - Every comment states something not visible at that line — an ordering constraint, an external contract, a surprising default, a consequence of omission.
 - Findings: tour-guide narration, restatements of the signature, tombstones, provenance notes, section banners, anything describing current line-by-line behaviour.
-- `///` XML docs belong on endpoints, DTOs, and public domain types (they feed OpenAPI) and nowhere else.
+- `///` XML docs belong on endpoint handlers and on the `Application` request/response records, and nowhere else. A `///` on something the document does not reach — registration plumbing, repository interfaces — is a finding; it should be a `//`.
+- **A `///` publishes to API consumers, so treat a factual claim in one as production text.** Check status codes, defaults, limits, ordering and which fields are clearable against the implementation, not against the comment next to it. Maintainer rationale in a `///` is a finding: it belongs in a `//` beside it.
+- A handler must be `internal`, not `private`, or its prose silently publishes nothing. One line in `<summary>`; everything else in `<remarks>`. No `<para>` — it leaks indentation and strips `<c>`. → [coding-standards.md](../../docs/coding-standards.md)
 
 **Tests**
 

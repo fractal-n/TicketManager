@@ -68,7 +68,21 @@ $injectionBody = '{"projectKey":"TM''--","type":"Task","title":"Injection probe"
 $probes = @(
     [pscustomobject]@{ Method = 'GET'; Path = '/alive'; Expect = 200; Auth = $false; Body = $null }
     [pscustomobject]@{ Method = 'GET'; Path = '/health'; Expect = 200; Auth = $false; Body = $null }
-    [pscustomobject]@{ Method = 'GET'; Path = '/openapi/v1.json'; Expect = 200; Auth = $false; Body = $null }
+    # The status alone proved only that a document is served, not that it says anything. Everything
+    # that gives it prose is invisible at the call site - GenerateDocumentationFile in two .csproj
+    # files, `internal` rather than `private` handlers, two transformers - and losing any of them
+    # leaves a working API behind a blank Scalar page.
+    #
+    # Not redundant with OpenApiDocumentTests, which reads the same document in-process: this reads
+    # the PUBLISHED container, so it is the half that would catch the .xml being dropped from the
+    # publish output. BodyExcludes carries the editorial rule - `Enum.TryParse` is maintainer
+    # rationale that moved to a // comment, and shipping it again means a /// went to the wrong
+    # audience.
+    #
+    # Note the space after each colon. This is the ONE endpoint here that serves indented JSON - the
+    # OpenAPI writer pretty-prints, while every API response below is compact - so the '"key":"TM-11"'
+    # form used everywhere else silently matches nothing against this body.
+    [pscustomobject]@{ Method = 'GET'; Path = '/openapi/v1.json'; Expect = 200; Auth = $false; Body = $null; BodyContains = @('"summary": "Searches issues, with filtering, sorting and paging."', '"description": "Free text, matched case-insensitively against the title and the key."', '"name": "assigneeId"'); BodyExcludes = @('Enum.TryParse', '<para>') }
     # The unit's exit criterion: an absent token is refused, the same request with one is not.
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/users'; Expect = 401; Auth = $false; Body = $null }
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/no-such-route'; Expect = 404; Auth = $false; Body = $null }

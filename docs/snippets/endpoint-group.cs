@@ -4,6 +4,16 @@
 // rule: they feed the generated OpenAPI description that Scalar renders. Do NOT add
 // them to private helpers, where they cost tokens and produce nothing.
 //
+// Three things make that true, and missing any of them publishes nothing while the API
+// keeps working perfectly. Handlers are `internal`, not `private` — the generator walks
+// the semantic model and cannot reach a private method. GenerateDocumentationFile is set
+// in both WebApi.csproj and Application.csproj. And ONE line goes in <summary>, which is
+// the operation's label; everything else goes in <remarks>, which is its description.
+// No <para> — it leaks indentation and strips <c>; separate paragraphs with a blank ///.
+//
+// Prose in a /// is read by API consumers, so maintainer rationale belongs in a // beside
+// it. -> docs/coding-standards.md § XML doc comments are published.
+//
 // No ILogger in this file, on purpose. The per-request outcome line comes from
 // UseSerilogRequestLogging() in Program.cs; business outcomes are logged one layer down,
 // in the service. An ILogger in a handler is a finding, not an improvement.
@@ -37,7 +47,7 @@ public static class IssueEndpoints
     }
 
     /// <summary>Searches issues with filtering, sorting and paging.</summary>
-    private static async Task<Ok<PagedResponse<IssueSummary>>> SearchAsync(
+    internal static async Task<Ok<PagedResponse<IssueSummary>>> SearchAsync(
         [AsParameters] IssueQuery query,
         IssueService service,
         CancellationToken ct)
@@ -47,7 +57,7 @@ public static class IssueEndpoints
     }
 
     /// <summary>Creates an issue. The reporter is the authenticated caller.</summary>
-    private static async Task<Created<IssueResponse>> CreateAsync(
+    internal static async Task<Created<IssueResponse>> CreateAsync(
         CreateIssueRequest request,
         IssueService service,
         ClaimsPrincipal principal,
@@ -60,7 +70,7 @@ public static class IssueEndpoints
     }
 
     /// <summary>Moves an issue to a new status. Rejects transitions the workflow forbids.</summary>
-    private static async Task<Ok<IssueResponse>> TransitionAsync(
+    internal static async Task<Ok<IssueResponse>> TransitionAsync(
         string key,
         TransitionRequest request,
         IssueService service,
@@ -74,7 +84,7 @@ public static class IssueEndpoints
     }
 
     /// <summary>Assigns or unassigns an issue. A null assigneeId unassigns.</summary>
-    private static async Task<Ok<IssueResponse>> AssignAsync(
+    internal static async Task<Ok<IssueResponse>> AssignAsync(
         string key,
         AssignRequest request,
         IssueService service,
@@ -86,7 +96,7 @@ public static class IssueEndpoints
     }
 
     /// <summary>Returns a single issue by key.</summary>
-    private static async Task<Ok<IssueResponse>> GetAsync(
+    internal static async Task<Ok<IssueResponse>> GetAsync(
         string key,
         IssueService service,
         CancellationToken ct)
@@ -96,11 +106,17 @@ public static class IssueEndpoints
         // 404 here and a described one everywhere else.
         => TypedResults.Ok(await service.GetAsync(key, ct));
 
-    /// <summary>
-    /// Partially updates an issue. An absent property is left untouched; an explicit null
-    /// clears a nullable field.
-    /// </summary>
-    private static async Task<Ok<IssueResponse>> UpdateAsync(
+    /// <summary>Partially updates an issue.</summary>
+    /// <remarks>
+    /// The <summary> above is one line because it becomes the operation's label; everything
+    /// else belongs here, which becomes its description. A blank /// line separates
+    /// paragraphs — <para> would leak its indentation and strip the <c> tags below.
+    ///
+    /// An absent property is left untouched and an explicit <c>null</c> clears the field.
+    /// <c>status</c> is absent from this contract on purpose: it moves only through the
+    /// transition endpoint.
+    /// </remarks>
+    internal static async Task<Ok<IssueResponse>> UpdateAsync(
         string key,
         UpdateIssueRequest request,
         IssueService service,

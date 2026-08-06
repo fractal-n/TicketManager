@@ -15,7 +15,10 @@ namespace TicketManager.Application.Issues;
 // -> CLAUDE.md rule 10, docs/coding-standards.md § Security.
 
 /// <summary>A new issue. The reporter is the authenticated caller, never a field here.</summary>
-/// <param name="ProjectKey">The project to raise it in, by key — <c>TM</c>.</param>
+/// <param name="ProjectKey">The project to raise it in, by key — <c>TM</c>. Required.</param>
+/// <param name="Type">Required. Determines what may be its parent.</param>
+/// <param name="Title">Required. Trimmed, and 256 characters at most.</param>
+/// <param name="Description">Optional free text, unbounded. Omitted from list and board responses.</param>
 /// <param name="Priority">Optional; defaults to <c>Medium</c> rather than to the enum's zero value.</param>
 /// <param name="ParentKey">
 /// Optional parent, by key. The hierarchy rule <c>Epic → Story → (Task | Bug)</c> is enforced in the
@@ -30,11 +33,11 @@ public sealed record CreateIssueRequest(
     string? ParentKey
 );
 
-/// <summary>
-/// A partial edit. An absent property leaves its field untouched; a property sent as <c>null</c>
-/// clears it, where the field is clearable — see <see cref="Patched{T}"/>.
-/// </summary>
+/// <summary>A partial edit. Send only the fields you are changing.</summary>
 /// <remarks>
+/// An absent property leaves its field untouched; a property sent as <c>null</c> clears it. Nothing
+/// here is required.
+///
 /// <c>Title</c> and <c>Priority</c> cannot be cleared, so an explicit null for either is a
 /// <c>400</c>. <c>Status</c> is absent on purpose: it moves only through the transition endpoint.
 /// </remarks>
@@ -59,31 +62,38 @@ public enum IssueSort
     Priority,
 }
 
-/// <summary>
-/// The search filters, bound from the query string. Absent means "do not filter on this".
-/// </summary>
+// The enums stay typed rather than string?, so the OpenAPI document lists their member names for
+// Scalar to render. That costs a check: query binding goes through Enum.TryParse, which accepts
+// numbers, so ?status=99 binds to an undefined member exactly as JsonStringEnumConverter does for a
+// body - and IssueService rejects it with Enum.IsDefined. The consumer-visible half of that decision
+// is in the remarks below; this half is why the check exists and belongs to a maintainer.
+
+/// <summary>The search filters. Absent means "do not filter on this".</summary>
 /// <param name="Q">Free text, matched case-insensitively against the title and the key.</param>
+/// <param name="Type">Exact match on issue type.</param>
+/// <param name="Status">Exact match on status. Use the board endpoint for all five at once.</param>
 /// <param name="AssigneeId">
 /// A user id, or the literal <c>unassigned</c> to return only issues with no assignee. A single
 /// parameter rather than an id plus a boolean, so there is no combination of the two to define.
 /// </param>
 /// <param name="EpicId">
-/// An epic's id. Matches the whole subtree beneath it — the epic's stories <i>and</i> the tasks and
-/// bugs beneath those — because a board filtered to direct children only would drop every task.
+/// An epic's id. Matches the whole subtree beneath it — the epic's stories and the tasks and bugs
+/// beneath those — because a board filtered to direct children only would drop every task.
 /// </param>
+/// <param name="Priority">Exact match on priority.</param>
+/// <param name="Sort">
+/// <c>Newest</c> when omitted. <c>Priority</c> orders <c>Critical</c> before <c>High</c> before
+/// <c>Medium</c> before <c>Low</c>, not alphabetically.
+/// </param>
+/// <param name="Page">1-based. Defaults to 1; anything below 1 is a <c>400</c>.</param>
+/// <param name="PageSize">Defaults to 25, maximum 100. Outside that range is a <c>400</c>.</param>
 /// <remarks>
-/// <para>
-/// The enums stay typed rather than <c>string?</c>, so the OpenAPI document lists their member names
-/// for Scalar to render. That costs a check: query binding goes through <c>Enum.TryParse</c>, which
-/// accepts numbers, so <c>?status=99</c> binds to an undefined member exactly as
-/// <c>JsonStringEnumConverter</c> does for a body — and <see cref="IssueService"/> rejects it. It also
-/// means an enum filter is <b>case-sensitive</b> and cannot be sent empty; a caller omits a filter it
-/// is not applying.
-/// </para>
-/// <para>
+/// An enum filter takes the member name exactly and is case-sensitive, so <c>?status=todo</c> is a
+/// <c>400</c> where <c>?status=Todo</c> is not. No typed parameter binds an empty value either, so
+/// omit a filter you are not applying rather than sending <c>?status=</c>.
+///
 /// No <c>label</c>: labels are specified and deliberately unimplemented. An unknown query parameter
 /// is discarded silently, so sending one returns unfiltered results rather than an error.
-/// </para>
 /// </remarks>
 public sealed record IssueQuery(
     string? Q,
@@ -126,11 +136,15 @@ public sealed record IssueFilter(
     int PageSize
 );
 
-/// <summary>
-/// An issue as a list row. Narrower than <see cref="IssueResponse"/> on purpose: it omits
-/// <c>Description</c>, which maps to unbounded <c>text</c>, so a page of 25 rows or a full board does
-/// not ship hundreds of descriptions no list renders.
-/// </summary>
+// Narrower than IssueResponse because Description maps to unbounded `text`: a page of 25 rows or a
+// full board would otherwise ship hundreds of descriptions no list renders. Which fields it omits is
+// a consumer's problem and stays in the remarks; why they are omitted is not.
+
+/// <summary>An issue as a list row.</summary>
+/// <remarks>
+/// Narrower than the single-issue response: no <c>description</c>, <c>reporterId</c>, <c>parentId</c>
+/// or timestamps. Fetch <c>GET /issues/{key}</c> when one row is opened.
+/// </remarks>
 public sealed record IssueSummary(
     Guid Id,
     string Key,

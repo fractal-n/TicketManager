@@ -1,4 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Here for a different reason than in WebApi. The OpenAPI generator runs in WebApi's
+         compilation and cannot see this project's syntax trees, so it reads the compiled .xml
+         instead - fed in as an AdditionalFile by the OpenApi package's own target, which takes it
+         only from a ProjectReference. Every request and response record lives here, so without this
+         the document publishes operation prose and no schema prose. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- Application services are required to log; Domain is the layer that may not. An EF or
          ASP.NET package added here would compile fine - only the reflection test in

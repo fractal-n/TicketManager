@@ -6,6 +6,9 @@ namespace TicketManager.WebApi.Boards;
 // No ILogger, no validation, no try/catch, for the reasons IssueEndpoints.cs states: the per-request
 // line comes from UseSerilogRequestLogging, BoardService validates its own input and throws, and
 // ApiExceptionHandler maps ValidationException and NotFoundException while stamping the traceId.
+//
+// The handler is internal rather than private so the OpenAPI generator can reach it, and its /// is
+// read by a consumer of the API. -> docs/coding-standards.md § Comments.
 public static class BoardEndpoints
 {
     public static RouteGroupBuilder MapBoardEndpoints(this IEndpointRouteBuilder app)
@@ -19,16 +22,22 @@ public static class BoardEndpoints
         return group;
     }
 
-    /// <summary>
-    /// A project's board: one column per status in workflow order, every column present even when
-    /// empty, each ordered by creation date.
-    /// </summary>
+    /// <summary>Returns a project's board.</summary>
     /// <remarks>
-    /// Takes no filters, deliberately — the filter set lives on <c>GET /api/v1/issues</c>. There is
-    /// also no ordering within a column and no rank field, so a cross-column drag is a plain status
-    /// transition; see docs/architecture.md § Ordering.
+    /// One column per status in workflow order — <c>Backlog</c>, <c>Todo</c>, <c>InProgress</c>,
+    /// <c>InReview</c>, <c>Done</c> — with every column present even when empty, because the columns
+    /// are built from the status list rather than by grouping whatever rows came back. Cards within a
+    /// column are ordered oldest first.
+    ///
+    /// Not a paged envelope, and it takes no filters: the filter set lives on
+    /// <c>GET /api/v1/issues</c>. Cards omit <c>description</c>, so render a board from these and
+    /// fetch the issue when one is opened.
+    ///
+    /// There is no ordering field within a column, so moving a card between columns is a plain call to
+    /// <c>POST /issues/{key}/transition</c> and moving one within a column is not a thing this API
+    /// models.
     /// </remarks>
-    private static async Task<Ok<BoardResponse>> GetAsync(
+    internal static async Task<Ok<BoardResponse>> GetAsync(
         string projectKey,
         BoardService service,
         CancellationToken ct

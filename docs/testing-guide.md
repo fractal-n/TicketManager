@@ -7,7 +7,7 @@
 | `TicketManager.Domain.Tests` | workflow transitions, hierarchy rules, issue-key generation, **and the layer rules the compiler cannot see** (below) | none |
 | `TicketManager.Application.Tests` | service logic against Moq'd repository interfaces, plus the same layer check | none |
 | `TicketManager.WebApi.Tests` | endpoint mapping, auth policy, request validation, `ProblemDetails` shape | none |
-| `TicketManager.WebApi.Integration.Tests` | **critical paths only** — `CustomWebApplicationFactory` with Moq'd repositories and real JWT issuance | none |
+| `TicketManager.WebApi.Integration.Tests` | **critical paths only** — `CustomWebApplicationFactory` with Moq'd repositories and real JWT issuance, plus the published OpenAPI document | none |
 
 The whole suite runs in-process on the host, Docker-free, in milliseconds. `scripts/test.ps1` needs nothing running.
 
@@ -115,6 +115,14 @@ For issues, the critical paths are: create, transition (legal *and* illegal), as
 Two more earn a place: **a body field the server owns is ignored**, and **the actor comes from the token**. Send `reporterId` on a create and assert the stored reporter is the token's `sub`; send `status` on a `PATCH` and assert the status did not move and no `Status` activity was written.
 
 These look like they belong under *Framework behaviour* in the don't-test table below, and the distinction is worth being explicit about, because the two rules otherwise contradict each other. What is not worth testing is that `System.Text.Json` discards unknown properties — that is Microsoft's test. What **is** worth testing is that **this endpoint's contract omits the field**, which is a decision about our code that the framework's behaviour then makes invisible. Nothing in the DTO, the response, or the status code distinguishes "the field is not on the contract" from "the field is on the contract and was honoured". A silent success is exactly the failure a test exists to catch, and this one is a security boundary — [coding-standards.md](coding-standards.md) § Security explains what the omission is protecting.
+
+### The OpenAPI document is on the list for the same reason
+
+`OpenApiDocumentTests` reads the generated document and asserts every operation has a `summary` and a `description`, every query parameter has a description, and the `PATCH` body publishes as optional and typed. That is not testing the OpenAPI generator; it is testing that **this repository's build settings are still in place** — two `GenerateDocumentationFile` switches, `internal` rather than `private` handlers, two transformers. Remove any one and the API keeps working perfectly while the page Scalar renders goes blank. Nothing else in the suite looks at the document, no log line appears, and the whole surface degrades at once.
+
+It reads the document through `IOpenApiDocumentProvider` from the factory's services rather than over HTTP, because `MapOpenApi` sits inside the `IsDevelopment()` block and this tier boots as `IntegrationTest` — a `GET /openapi/v1.json` here would `404`. `AddOpenApi` is unconditional, so the document itself is reachable.
+
+**One test in that file exists only to stop the other three passing vacuously.** Three of them iterate whatever the document happens to hold, so an empty document satisfies all three; `Document_DescribesEveryRoutedEndpoint` asserts the path set, and fails if the document stopped describing the API rather than merely stopped describing it well.
 
 ## WireMock — documented, not referenced
 

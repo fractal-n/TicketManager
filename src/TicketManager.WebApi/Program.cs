@@ -88,9 +88,17 @@ if (databaseEnabled)
 // Registered here as well as inside AddPersistence, because with no database there is no other
 // caller and MapHealthChecks below still needs the service. Calling it twice is a no-op.
 builder.Services.AddHealthChecks();
+
+// The prose in this document comes from /// comments, which only reach it because
+// GenerateDocumentationFile is set in WebApi.csproj and Application.csproj and the handlers are
+// internal rather than private. Miss either and the page serves bare paths, silently - which is what
+// the OpenApiDocumentTests exist to catch.
 builder.Services.AddOpenApi(options =>
-    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>()
-);
+{
+    options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
+    options.AddSchemaTransformer<PatchedSchemaTransformer>();
+    options.AddOperationTransformer<QueryParameterCasingTransformer>();
+});
 
 // Turns a bare status code from the pipeline - the 401 an absent token produces - into RFC 9457
 // ProblemDetails. The traceId is what makes docs/ops-runbook.md step 3 to 4 work at all.

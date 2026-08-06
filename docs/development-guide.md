@@ -150,7 +150,7 @@ Each script is a thin, predictable wrapper. Exit codes matter — hooks and the 
 | `up.ps1` | `-Rebuild` | all containers healthy | any container unhealthy after timeout | URLs, dev token, container status |
 | `down.ps1` | `-Volumes` | stack stopped | compose error | — |
 | `test.ps1` | `-Filter <expr>`, `-Coverage` | every test passed | any failure | test summary; coverage when asked |
-| `verify.ps1` | `-Paths <list>` | every probe returned its expected status | any probe failed, or API unreachable | one line per probe: method, path, status, elapsed — paste into `validation.md` |
+| `verify.ps1` | `-Paths <list>` | every probe returned its expected status | any probe failed, or API unreachable | one line per probe: method, path, status, elapsed — paste into `validation.md`. **`-Paths` asserts the status code only**, dropping the table's `BodyContains` and `BodyExcludes`; a body assertion needs a bare run |
 | `migrate.ps1` | `add <Name>` \| `apply` \| `list` | migration succeeded | EF error | migration names applied |
 | `format.ps1` | `-Check` | formatted, or already clean | `-Check` and files need changes | changed file list |
 | `token.ps1` | `-Email <addr>` | token minted | API unreachable, or no such seeded user | the raw token, on stdout **alone** |

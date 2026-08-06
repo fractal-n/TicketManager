@@ -33,6 +33,8 @@ scripts/verify.ps1 -Paths @(
 )
 ```
 
+**`-Paths` checks the status code and nothing else.** It builds a fresh probe from each string, so a probe in the table that carries `BodyContains` or `BodyExcludes` loses both when named this way — a `200` on an endpoint returning entirely the wrong body still prints `ok`. Use it to probe a path the table does not cover; **run the bare `scripts/verify.ps1` to exercise a body assertion**, and never conclude an assertion holds from a `-Paths` run.
+
 Ad-hoc probing:
 
 ```powershell

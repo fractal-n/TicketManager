@@ -201,54 +201,59 @@ for it. Lessons are in [coding-standards.md](../docs/coding-standards.md) — in
 that cost twenty minutes, that a `.ps1` local cannot differ from a parameter by case alone —
 [architecture.md](../docs/architecture.md) and [testing-guide.md](../docs/testing-guide.md).
 
-### TM-007 — Publish the API documentation Scalar renders
+### TM-007 — Publish the API documentation Scalar renders ✅ done
 
-**The Scalar page is currently blank of prose, and every `///` comment in this repository is dead
-text.** Measured on TM-006's own endpoints, not inferred: `/openapi/v1.json` is 21,913 bytes and
-contains no operation `summary`, no `description`, no schema descriptions, and no parameter
-descriptions. None of the phrases written into those comments — `Searches issues`, `unassigned`,
-`subtree` — appear anywhere in it.
+`GenerateDocumentationFile` on `WebApi` and `Application`, all twelve handlers widened from
+`private static` to `internal static`, the editorial pass across every `///` the document reaches, two
+schema transformers, and `OpenApiDocumentTests`.
 
-That matters more here than in most repositories. `CLAUDE.md` lists Scalar in its commands block and
-[architecture.md](../docs/architecture.md) makes it the API browser the POC is demonstrated through, so
-this is a headline surface serving bare paths.
+Ended as specified: `/openapi/v1.json` went from **0 of 12 operations carrying a `summary` and 0
+carrying a `description` to 12 and 12**, and from 0 of 10 query parameters described to 10. The
+document grew 21,913 → 34,517 bytes. **180 tests, up from 174.** No migration.
 
-Three findings, each measured by changing one thing and re-reading the served document:
+**The three named causes all held**, and the second `.csproj` switch is the one worth remembering: the
+generator reads *this* project's syntax trees, which needs documentation mode on, but for a
+*referenced* project it reads the compiled `.xml` fed in as an `AdditionalFile` by the OpenApi
+package's own target. Two mechanisms, one switch each — proven by breaking each separately and
+watching a different half of the document go blank.
 
-- **`GenerateDocumentationFile` is unset in every project**, so the compiler emits no doc file for the
-  OpenAPI generator to read. It has to go on **`WebApi` and `Application` both** — the former carries
-  the operations, the latter the request and response records. Enabling only `WebApi` yields schema
-  prose and no operation prose, which looks complete and is not.
-- **A handler must be at least `internal`.** With the switch on and handlers left `private static`,
-  schema and parameter descriptions publish and operation prose still does not. `internal` is enough —
-  confirmed by reading the generator's own emitted source rather than by guessing — so the convention
-  moves one step, and that `.csproj` already uses `InternalsVisibleTo`.
-- **`<summary>` becomes the operation's one-line label; `<remarks>` becomes its description.** So prose
-  packed into `<summary>` renders as a single enormous label above an empty body. One line in
-  `<summary>`, everything else in `<remarks>`.
+**Its real yield was two defects the roadmap had not measured**, both found by reading the served
+document rather than the code:
 
-Also on the page and wrong today: six of the nine search parameters have no `<param>` and render blank;
-parameters advertise as `Q`, `Type`, `Status` from the property names while every document says
-`?q=&type=&status=`, which only `[FromQuery(Name = "q")]` reconciles; and `<para>` indentation leaks
-into the description as leading whitespace.
+- **The `PATCH` body published as four `required` properties with empty `{}` schemas** — the exact
+  opposite of the absent-means-untouched contract [architecture.md](../docs/architecture.md)
+  § Contracts promises. Once a custom converter owns a type, `System.Text.Json`'s schema exporter has
+  nothing to introspect, so `Patched<T>` had no shape at all, and its non-nullable struct properties
+  all landed in `required`. Fixed by `PatchedSchemaTransformer`, in `WebApi` for the same reason the
+  converter is — a published schema is a wire format.
+- **The roadmap's own prescribed fix for the parameter casing was not available.**
+  `[FromQuery(Name = "q")]` needs a `Microsoft.AspNetCore` assembly in `Application`, which
+  `ApplicationLayerTests` fails the build on. An operation transformer does it instead.
 
-**The editorial half is the real work, and it is not mechanical.** Turning the switch on publishes
-whatever the comments currently say — including rationale written when nobody could read it.
-`IssueQuery`'s remarks explain `Enum.TryParse` internals: useful to a maintainer, noise to a consumer.
-So every `///` that the document reaches gets sorted by audience — consumer-facing prose stays in
-`<remarks>`, maintainer rationale moves to a `//` comment — which is a new rule for
-[coding-standards.md](../docs/coding-standards.md) § Comments, whose current guidance predates anything
-actually publishing.
+**`<para>` turned out to be the whole cause of two separate symptoms**, not one: it leaked source
+indentation into the description *and* stripped `<c>`/`<b>` to bare text. The same prose outside a
+`<para>`, with blank `///` lines between paragraphs, publishes `<c>` as Markdown backticks. That is now
+a rule rather than a workaround.
 
-Ends when: every endpoint in the map carries a `summary` and a `description` in `/openapi/v1.json`,
-every query parameter carries a description, and **a test asserts it** — the switch is one line in a
-`.csproj` and would otherwise go out again silently, which is the whole failure mode this unit exists
-to close.
+**The editorial half behaved as predicted and cost the most.** Three false claims were caught in this
+repository's own new prose — an endpoint called the only anonymous one when `/health` and `/alive` are
+too, a `Backlog`-to-`Done` path called two requests when the table makes it four, and a page-count
+formula wrong by one on any remainder. Each compiled and would have published as authoritative. **A
+`///` is production text now**, which is a new section in
+[coding-standards.md](../docs/coding-standards.md) along with the audience rule, the `<summary>` and
+`<remarks>` split, and why `CS1573` is suppressed in `WebApi` but deliberately left on in
+`Application`.
 
-**Out:** `Domain` and `Infrastructure`, since no type of theirs reaches the document, so enabling them
-would ship XML nobody reads. `CS1591` gets suppressed in the two projects that are enabled — it wants a
-comment on every public member, which for `int? StoryPoints` can only be restatement, and
-[coding-standards.md](../docs/coding-standards.md) forbids exactly that.
+Two lessons about the tooling, both of which made a green reading meaningless before they were found:
+**`verify.ps1 -Paths` silently drops `BodyContains` and `BodyExcludes`**, degrading every probe to a
+status-code check, and **`/openapi/v1.json` is the one endpoint here that serves indented JSON**, so
+the compact `'"key":"TM-11"'` needle form every other probe uses matches nothing against it. Both are
+in [development-guide.md](../docs/development-guide.md) and the run-and-verify skill.
+
+**Out, as planned:** `Domain` and `Infrastructure`. The roadmap's stated reason was wrong — `IssueType`,
+`IssueStatus` and `IssuePriority` are Domain enums and *do* appear in `components.schemas` — but the
+conclusion stands on a better fact: those enums carry no `///` at all, so enabling Domain would emit an
+XML file with nothing in it.
 
 ### TM-008 — React UI
 
@@ -287,8 +292,10 @@ could cover, because each one only becomes checkable once the others exist:
   - **`docs/`** — every command run, every endpoint in the map probed, every claim checked.
   - **The Scalar page** — every endpoint still carrying a `summary` and a `description`, every
     parameter still described, prose still in `<remarks>` rather than swelling a `<summary>`. TM-007
-    establishes this and leaves a test behind; the sweep is what catches it having rotted since, which
-    a test asserting mere presence cannot.
+    established this and left `OpenApiDocumentTests` behind; the sweep is what catches it having
+    rotted since, which a test asserting mere presence cannot. **Read the prose for truth, not
+    presence** — TM-007's own review caught three false claims in freshly written `///` text, and a
+    published claim is read as authoritative by every consumer of the API.
   - **Inline `//` comments** — read for accuracy, not for style. A comment stating a constraint the
     code no longer has is worse than no comment, because it is trusted, and nothing in the toolchain
     can see it. `coding-standards.md` § Comments says a comment earns its place by stating something
@@ -396,6 +403,17 @@ already says is how the two drift apart.
   `Bearer` scheme, but whether the field is actually filled is a browser observation, and the same
   asymmetry as the dashboard applies: an agent can prove the wiring and never the rendering. Needs a
   human eye.
+- **Whether Scalar *renders* TM-007's prose is unconfirmed, for that same reason.** The document
+  provably carries a `summary` and a `description` on all twelve operations and a description on all
+  ten query parameters — asserted by test and by probe — but an agent cannot see the page. One look at
+  <http://localhost:8080/scalar> closes it: `GET /api/v1/issues` should show a one-line label with a
+  body beneath it rather than one enormous heading, and the `PATCH` body should render four optional
+  typed fields rather than four required blobs. Worth doing in the same sitting as the dashboard and
+  the pre-populated token, since all three are the same one-browser-visit debt.
+- **`/openapi/v1.json` serves indented JSON**, alone among the endpoints here — every API response is
+  compact. A `verify.ps1` needle written in the usual `'"key":"TM-11"'` form matches nothing against
+  it and the probe passes anyway, because the status code is still `200`. Cost a false red in TM-007
+  before it was spotted.
 - **The `label` filter is listed on `GET /issues` and has no producer**, in the same spirit as `403` and
   `422` above — but it differs in one way worth knowing: an unknown query parameter is **discarded**
   rather than refused, so `?label=bug` returns *unfiltered* results instead of a `400`. It acquires a

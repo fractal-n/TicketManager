@@ -172,7 +172,24 @@ Each states a constraint or consequence the surrounding code cannot show: a corr
 
 **Why this is economic, not stylistic.** A comment is read by every agent on every read of that file, forever. A 40-line explanatory header on a 60-line file permanently doubles the cost of touching it — the same asymmetry that caps `CLAUDE.md` at 150 lines. Verbosity here is not untidiness, it is a recurring tax.
 
-**XML doc comments** are the one place to be generous, and only there: `///` summaries on endpoint definitions, request/response DTOs, and public domain types, because those feed generated OpenAPI descriptions and become the API's documentation. Never on private methods or internal helpers, where they cost tokens and produce nothing.
+### XML doc comments are published, and only under four conditions
+
+**A `///` comment is the one place to be generous** — endpoint handlers and the request/response records in `Application` — because it becomes the prose Scalar renders. Never on private helpers, where it costs tokens and produces nothing.
+
+That was written before any of it was true. Until TM-007 every `///` in this repository was dead text: `/openapi/v1.json` served 12 operations with **zero** summaries and **zero** descriptions. Four things have to hold, each measured by changing one and re-reading the served document:
+
+1. **`GenerateDocumentationFile` is set in `WebApi` *and* `Application`**, for two different reasons. C# parses `///` into the syntax tree only while documentation mode is on, which is what the WebApi switch buys. The generator cannot see a referenced project's syntax trees at all, so `Application`'s compiled `.xml` is fed in as an `AdditionalFile` by the OpenApi package's own target — which takes it **only from a `ProjectReference`**, transitive ones included. **Enabling only `WebApi` publishes schema prose and no operation prose, which looks complete and is not.**
+2. **A handler is `internal`, not `private`.** The generator walks the semantic model and cannot reach a private method. `internal` is enough.
+3. **One line in `<summary>`, everything else in `<remarks>`.** `<summary>` becomes the operation's label and `<remarks>` its description, so a paragraph in `<summary>` renders as an enormous heading above an empty body.
+4. **No `<para>`.** It leaks the source indentation into the description as leading whitespace *and* strips `<c>`/`<b>` to bare text — the same prose outside a `<para>` publishes `<c>` as Markdown backticks. Separate paragraphs with a blank `///` line instead. `<i>` and `<b>` publish as literal markup in a `<param>`; use word choice for emphasis.
+
+**Sort every published `///` by audience.** This is the rule that is applied while writing and that nothing in the toolchain can check. Consumer-facing prose — what a field means, which status code a mistake produces, what a null does — stays in `///`. Maintainer rationale — why the type is shaped this way, which framework behaviour forced it — moves to a `//` comment beside it. Before TM-007 the two were freely mixed, because nobody could read either; turning the switch on would have published `IssueQuery`'s explanation of `Enum.TryParse` internals to every consumer of the API.
+
+The corollary: **a `///` on something the document does not reach is a `//`.** Registration plumbing, repository interfaces, `IUnitOfWork` — none of it publishes.
+
+**A published claim is load-bearing, so check it against the code rather than against your memory of the code.** Three false statements were caught in one review pass of this repository's own prose: an endpoint described as the only anonymous one when `/health` and `/alive` are too, a `Backlog`-to-`Done` path called two requests when the transition table makes it four, and a page-count formula that was wrong by one whenever the division had a remainder. Each compiled, published, and read as authoritative.
+
+**`CS1591` is suppressed in both projects** — it wants a comment on every public member, and for `int? StoryPoints` that can only be the restatement banned above. **`CS1573` is suppressed in `WebApi` only, and that asymmetry is deliberate.** It fires when some parameters carry a `<param>` and others do not, which on a minimal-API handler is unavoidable: the parameter list mixes request-bound values with DI-injected ones — `IssueService`, `ClaimsPrincipal`, `CancellationToken` — that reach no consumer. In `Application` there is no such mix, every property of a contract record *is* the wire contract, and a missing `<param>` there is a real gap — so the warning stays on and is a useful checklist.
 
 ## Errors and validation
 

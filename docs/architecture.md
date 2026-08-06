@@ -106,6 +106,8 @@ Priority is expressed through the `Priority` field, not position. If manual prio
 
 Prefix `/api/v1` as a plain path segment — no versioning package. OpenAPI comes from the built-in `Microsoft.AspNetCore.OpenApi` and is browsed with Scalar.
 
+**The document's prose is generated from `///` comments, and nothing about that is automatic.** Two `.csproj` switches and `internal` handlers are what make it work, and losing any of them leaves a working API behind a blank page — silently, which is why `OpenApiDocumentTests` asserts it. Two schema transformers in `WebApi/Common/` correct what the generator cannot know: `Patched<T>` publishes as its inner type rather than as an empty schema with every property required, and query parameters publish as `q`/`type` rather than the C# property names `[AsParameters]` gives them. → [coding-standards.md](coding-standards.md)
+
 ```
 POST   /api/v1/auth/login                     seeded credentials → JWT
 GET    /api/v1/auth/dev-token   ?email=       Development only; no credentials needed

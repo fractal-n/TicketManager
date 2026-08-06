@@ -43,7 +43,7 @@ Async here because it touches EF through the repository, with a `CancellationTok
 
 Endpoint in the feature's group (`docs/snippets/endpoint-group.cs`):
 
-- `///` XML doc on the handler and its DTOs — these feed the OpenAPI description Scalar renders. Not on private helpers.
+- `///` XML doc on the handler and its DTOs — these feed the OpenAPI description Scalar renders. Not on private helpers. **The handler must be `internal`, not `private`**, or the generator cannot reach it and the prose publishes nothing while everything still compiles. One line in `<summary>`, the rest in `<remarks>`, no `<para>`, and maintainer rationale in a `//` rather than a `///`. → [coding-standards.md](../../../docs/coding-standards.md)
 - Actor identity from `ClaimsPrincipal`, **never** from the request body.
 - Do not catch domain exceptions here. Middleware maps them to `409`; catching to log and rethrow produces the same stack twice, which is banned.
 

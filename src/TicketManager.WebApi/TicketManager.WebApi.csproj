@@ -1,4 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <!-- Not merely an output file. C# parses /// into the syntax tree only while documentation mode
+         is on, which this switches, and the OpenAPI source generator reads the semantic model - so
+         with this unset every /// in the project is dead text and the served document carries no
+         operation prose at all. It has to be on in Application too, for a different mechanism.
+         -> docs/coding-standards.md, Comments. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591 wants a comment on every public member. For `int? StoryPoints` that can only be
+         restatement, which docs/coding-standards.md bans outright.
+
+         CS1573 is suppressed HERE and deliberately NOT in Application. It fires when some parameters
+         carry a <param> and others do not, which on a minimal-API handler is unavoidable: the
+         parameter list mixes request-bound values a caller sends with DI-injected ones - IssueService,
+         ClaimsPrincipal, CancellationToken - that reach no consumer and publish nothing. Documenting
+         those to satisfy an all-or-nothing rule is the restatement the standard bans. Application has
+         no such mix, so the rule is exactly right there and stays on: every property of a contract
+         record IS the wire contract, and a missing <param> there is a real gap. -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
     <!-- Needed by dotnet ef on the *host*, which builds this project as the startup project.
