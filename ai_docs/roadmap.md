@@ -29,6 +29,12 @@ and drags the plumbing it actually needs behind it.
 
 ## The units
 
+**The numbers below are positions, not reservations.** A unit's actual key comes from the directory
+listing in `ai_docs/` when the work starts — `.claude/skills/rpiv/SKILL.md` takes the highest existing
+key and adds one. The two agree today because nothing has been skipped, and **TM-007 is the one that
+might be**: if the UI is deferred, the next unit created is `TM-007`, and everything below shifts up by
+one. Follow the directory, not this list, and renumber here when it happens.
+
 ### TM-001 — Foundation ✅ done
 
 Docs, `CLAUDE.md`, `.claude/` config, HTML mockups. No runtime. Committed `0e100a3`.
@@ -203,11 +209,95 @@ including sign out and the dev-only user switcher, and cross-column drag as a pl
 test tier. If the API is demonstrable through Scalar and the mockups, this may be worth deferring
 indefinitely — that is a real option, not a failure.
 
-### Live demo slice — Comments, then Labels
+### TM-008 — End-to-end verification
 
-**Not scheduled. Do not implement without being asked.** Held back so the workflow can be shown
-end to end on a real feature: Comments is one clean pass through four layers; Labels forces a genuine
-EF migration. Specified in [architecture.md](../docs/architecture.md).
+The first unit whose subject is the **system rather than a feature**. Every unit so far proved its own
+queries against real Postgres, which is what `scripts/verify.ps1` is for. Three things no single unit
+could cover, because each one only becomes checkable once the others exist:
+
+- **A cold clone.** `CLAUDE.md`'s opening claim is that this repository supplies every piece of context
+  a fresh Claude Code install needs, with no MCP servers and no external services. **That claim has
+  never once been executed.** Clone into an empty directory on a machine with only Docker and the .NET
+  SDK, run `scripts/up.ps1`, and find out. Note what is being proven: not that a machine needs nothing
+  installed, but that nothing *outside the repository* — no key to generate, no service to register, no
+  file to hand-copy — stands between a clone and a running stack.
+- **One narrative journey**, carrying state from step to step: log in, take the token, search, read the
+  board, create an issue, transition it, assign it, then read its activity and find the transition with
+  the right actor. `verify.ps1` fires sixty-odd *independent* probes; not one of them feeds the next, so
+  a value that survives a single request but not a sequence is invisible to all of them. It belongs in
+  `_probe.ps1` beside `Test-KeyContinuity`, for the reason those functions exist — a row in the probe
+  table cannot express a chain.
+- **A docs sweep against the built system.** Every command in `docs/` run, every endpoint in the map
+  probed, every claim checked. This is the highest-yield item and it is not speculation: TM-002 found
+  four broken contracts `docs/` described, TM-003 another four, TM-004 three more. **Three of six units
+  found documentation that could not have worked.** Nothing has ever checked all of it at once.
+
+Ends when: a clone with no prior state boots and answers `/health`; the journey completes with each
+step consuming the previous step's output; and every command and endpoint in `docs/` has been executed
+rather than read.
+
+**Out:** load testing, failure injection, anything under production hardening — those are
+[architecture.md](../docs/architecture.md) non-goals, and findings there would be things you then decide
+not to fix.
+
+**Not dependent on TM-007.** If the UI is deferred, this unit runs against the API alone and loses
+nothing but the UI half of the journey. Do not let a deferred TM-007 block it.
+
+**On the docs sweep and unbuilt features:** `docs/` is allowed to describe a feature ahead of its
+implementation, and which parts are still specification is recorded here and nowhere else —
+[rpiv-workflow.md](../docs/rpiv-workflow.md) § Docs are reconciled once. So the sweep checks that every
+*implemented* claim is true and that every unimplemented one is listed in this file. A claim that is
+neither is the finding.
+
+## The live demo slice — TM-009 Comments, then TM-010 Labels
+
+**Not scheduled. Do not implement either without being asked.** They are held back so the workflow can
+be shown end to end on a real feature rather than narrated. They carry numbers and scope here so a demo
+session reads its boundary instead of inventing one under time pressure — that is what this file is
+for — and numbering them does not schedule them.
+
+Both are specified in [architecture.md](../docs/architecture.md), which stays the authority on the
+entities and endpoints. What follows is scope, not design.
+
+### TM-009 — Comments
+
+`Comment`, `ICommentRepository`, `CommentService`, and the four endpoints already in the map:
+`GET`/`POST /issues/{key}/comments`, `PATCH`/`DELETE /comments/{id}`. One clean pass through four
+layers with no cross-cutting change — which is exactly why it is the one to demonstrate on.
+
+Ends when: a comment survives a round trip, and **a second user cannot edit the first user's comment.**
+
+**It gives `403` its first producer, and that falsifies a written claim.**
+[architecture.md](../docs/architecture.md) § Contracts states that `403` cannot occur because
+authentication is the entire boundary, while § What authorisation actually enforces names author-only
+comment editing as the one specified exception. Both cannot stay true. The unit has to settle what a
+non-author's edit actually answers — `403`, or `404` to avoid confirming the comment exists — and
+reconcile § Contracts, the Notes below, and the `code-reviewer` agent's Security block in the same
+commit. **Do not discover this mid-implementation**; it is the one decision in Comments that is not
+mechanical.
+
+**Out:** threading, mentions, reactions, edit history. A comment has one author and one body.
+
+### TM-010 — Labels
+
+`Label`, the `IssueLabel` join table, `GET /labels`, and the `label` filter on `GET /issues` — which
+TM-006 shipped as a documented parameter with no producer, so this is where it acquires one.
+
+Ends when: `scripts/migrate.ps1 add` generates a migration, **it applies to a database that already
+holds rows**, and `?label=` filters instead of being silently ignored.
+
+**This is the only unit on the roadmap that forces a second EF migration, and that is worth more than
+the feature.** `InitialSchema` is still the only migration this repository has ever had, so applying
+one to a populated database has never happened here. Everything in
+[.claude/skills/db-migration/SKILL.md](../.claude/skills/db-migration/SKILL.md) — the add, review, apply
+and recover loop — is written and unexecuted, which is the precise shape of finding that TM-002, TM-003
+and TM-004 each turned up elsewhere. `CLAUDE.md` also puts migrations at the top of the effort ladder
+as a place where a mistake is silent; that claim is untested here.
+
+**So if only one of the two is ever built, build this one.** Comments proves the workflow on
+comfortable ground; Labels proves the part of it that has never run.
+
+**Out:** label colours as anything but a stored string, per-project label sets, renaming cascades.
 
 ## Notes carried forward
 
@@ -245,8 +335,9 @@ already says is how the two drift apart.
   human eye.
 - **The `label` filter is listed on `GET /issues` and has no producer**, in the same spirit as `403` and
   `422` above — but it differs in one way worth knowing: an unknown query parameter is **discarded**
-  rather than refused, so `?label=bug` returns *unfiltered* results instead of a `400`. It arrives with
-  Labels. `verify.ps1` probes the current behaviour so the gap is observed rather than assumed.
+  rather than refused, so `?label=bug` returns *unfiltered* results instead of a `400`. It acquires a
+  producer in TM-010. `verify.ps1` probes the current behaviour, so the gap is observed rather than
+  assumed — and that probe is what will fail, correctly, on the day Labels ships.
 - **`CustomWebApplicationFactory` is complete for every repository that exists.** TM-005 added mocks for
   `IIssueRepository`, `IProjectRepository`, `IActivityRepository` and `IUnitOfWork`, a
   `WrittenActivities` list so a test can read what a mutation recorded, and `Json` on
@@ -262,9 +353,11 @@ already says is how the two drift apart.
   ever appears.
 - **`403` and `422` are listed in the status-code contract and neither has a producer.** Both are
   deliberate, both are recorded in [architecture.md](../docs/architecture.md) § Contracts, and neither
-  is a gap to fill: `403` cannot occur because authentication is the entire boundary, and `422` cannot
-  because every boundary rejection answers `400`. Seeing either from this API means something was added
-  without that list being updated.
+  is a gap to fill today: `403` cannot occur because authentication is the entire boundary, and `422`
+  cannot because every boundary rejection answers `400`. Seeing either from this API now means
+  something was added without that list being updated. **`403` has one known future producer** —
+  author-only comment editing, in TM-009, which is the unit that has to settle whether a non-author's
+  edit answers `403` or `404` and reconcile § Contracts in the same commit. `422` has none, ever.
 - **`scripts/verify.ps1` accumulates issues, on purpose.** Each run creates about eight — one probe,
   five in the concurrency burst, two in the key-continuity check — so `TM-13` onward grows across runs
   and the keys in one `validation.md` will not match the next. Every other mutating probe restores the
