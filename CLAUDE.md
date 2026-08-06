@@ -42,6 +42,7 @@ Reasoning behind the delegation rule (price ratio, rework budget): [rpiv-workflo
 ## Workflow
 
 RPIV — **Research → Plan → Implement → Validate**. Artifacts live in `ai_docs/TM-###-slug/`, gitignored.
+**Starting a unit of work? Read `ai_docs/roadmap.md` first.** It holds the ordered units with their scope boundaries — what the next one is, and what is deliberately out of it. Do not infer scope from the code.
 Commit direct to `master`, no branches — but every commit carries PR-level rigor: read every changed file end to end, *then* spawn `code-reviewer`. Both, not either.
 **No lesson may be left in `ai_docs/`.** It graduates to `docs/` or this file before the unit of work closes.
 → [rpiv-workflow](docs/rpiv-workflow.md)

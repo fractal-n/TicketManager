@@ -9,6 +9,8 @@ Full reference: `docs/rpiv-workflow.md`. This skill is the procedure.
 
 ## 0. Establish the unit of work
 
+**Read `ai_docs/roadmap.md` first.** It names the units in order and states what each one covers and what is deliberately outside it. Take the scope from there rather than inventing it — the ordering is load-bearing (auth precedes issues because `ReporterId` comes from `ClaimsPrincipal`), so picking up the wrong unit costs rework, not just time. If the roadmap is missing or the user asks for something not on it, confirm the scope with them before researching.
+
 ```powershell
 Get-ChildItem ai_docs -Directory | Sort-Object Name    # highest existing key
 ```

@@ -20,6 +20,7 @@ There is no ticket system. **The RPIV artifacts *are* the unit of work.** Keys a
 ```
 ai_docs/
   README.md                     the folder's rules — the only committed file here
+  roadmap.md                    ordered units and scope boundaries; read before starting one
   TM-001-foundation/
     design.md                   (this unit combined research + plan)
     validation.md

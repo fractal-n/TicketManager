@@ -10,6 +10,8 @@ One directory per unit of work, named `TM-###-slug`:
 
 ```
 ai_docs/
+  README.md            this file — the only committed thing here
+  roadmap.md           ordered units with scope boundaries; read before starting one
   TM-001-foundation/
     design.md          Research + Plan, merged — this unit had no prior code to research
     validation.md      written once the work is verified
@@ -19,9 +21,15 @@ ai_docs/
     validation.md
 ```
 
-The directory listing **is** the index. There is no ledger file here to keep in sync — a hand-kept
-list of units would rot the first time someone forgot to update it, and `git log` plus a directory
-listing already answer "what has been done".
+`roadmap.md` is the one artifact that legitimately spans units. **Read it before starting a unit of
+work** — it says what the next one covers and what is deliberately outside it, and the ordering is
+load-bearing rather than cosmetic. It is scope boundaries only, no task detail: a task-level plan
+written before any code exists is stale within a few units and nobody notices, which is why `plan.md`
+lives inside the unit and is written when that unit starts.
+
+For work already *done*, the directory listing **is** the index. There is no ledger file to keep in
+sync — a hand-kept list would rot the first time someone forgot to update it, and `git log` plus a
+directory listing already answer "what has been done".
 
 Templates for all three artifacts: [rpiv-workflow.md](../docs/rpiv-workflow.md).
 
