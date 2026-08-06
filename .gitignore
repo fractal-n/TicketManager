@@ -1,10 +1,15 @@
 # RPIV working papers — scratch for the active unit of work, never durable context.
 # Anything worth keeping must be folded into docs/ or CLAUDE.md before the unit closes.
-# Contents ignored, not the directory: README.md is the folder's committed contract, and
-# a fresh clone needs the folder to exist. `ai_docs/` with a trailing slash would stop git
-# descending at all, which silently defeats the negation below.
+# Contents ignored, not the directory. Two files are committed: README.md is the folder's
+# contract, and roadmap.md is durable context — CLAUDE.md sends every session to it, so
+# ignoring it would leave a citation that dangles on a fresh clone. Per-unit working papers
+# (research/plan/validation/design) stay out.
+#
+# `ai_docs/` with a trailing slash would stop git descending at all, which silently defeats
+# both negations below — the pattern must exclude the entries, not the directory.
 ai_docs/*
 !ai_docs/README.md
+!ai_docs/roadmap.md
 
 # .NET
 bin/

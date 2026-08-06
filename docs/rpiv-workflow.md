@@ -19,8 +19,8 @@ There is no ticket system. **The RPIV artifacts *are* the unit of work.** Keys a
 
 ```
 ai_docs/
-  README.md                     the folder's rules — the only committed file here
-  roadmap.md                    ordered units and scope boundaries; read before starting one
+  README.md                     the folder's rules            — committed
+  roadmap.md                    ordered units, scope boundaries — committed; read before starting one
   TM-001-foundation/
     design.md                   (this unit combined research + plan)
     validation.md
@@ -28,7 +28,9 @@ ai_docs/
     research.md  plan.md  validation.md
 ```
 
-`ai_docs/` contents are **gitignored** — only its `README.md` is committed, so a fresh clone gets the folder and its rules but none of the working papers. These are scratch, not durable context.
+`ai_docs/` contents are **gitignored except `README.md` and `roadmap.md`**, so a fresh clone gets the folder, its rules, and what to build next — but none of the per-unit working papers. Those are scratch, not durable context.
+
+The line between them is **whether a cold session needs it**. `roadmap.md` is cited from `CLAUDE.md`, so ignoring it would leave a dangling reference and a session with no way to know its scope. `research.md`, `plan.md`, and `validation.md` are addressed to the session doing that one unit and are dead weight afterwards.
 
 > **The hard consequence:** no lesson may be left in `ai_docs/`. Anything learned that will still matter next month graduates to `docs/` or `CLAUDE.md` **before the unit closes**. A gitignored folder is invisible to a fresh clone, so a finding left there is a finding lost. Closing a unit of work includes asking: *what did I learn here that belongs in a committed doc?*
 

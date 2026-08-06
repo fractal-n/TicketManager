@@ -20,7 +20,7 @@ Docker Compose (`db`, `api`, `dashboard`) · xUnit + Shouldly + Moq · CSharpier
 5. **Comments explain *why*, never *what*.** → [coding-standards](docs/coding-standards.md)
 6. **Log an exception exactly once**, at the layer that handles it. Log-and-rethrow is banned. → [coding-standards](docs/coding-standards.md)
 7. **Docs change in the same commit as the code.** Stale docs are a bug.
-8. **`docs/` is permanent and committed. `ai_docs/` is working papers and gitignored.** Nothing temporary goes in `docs/`.
+8. **`docs/` is permanent and committed. `ai_docs/` is working papers and gitignored** — except its `README.md` and `roadmap.md`, which a cold session needs. Nothing temporary goes in `docs/`.
 
 Architectural constraints that are *not* listed here because they are settled decisions rather than daily rules — no MediatR, layered over vertical slices, standalone Aspire dashboard, committed dev signing key — live with their reasoning in [architecture.md](docs/architecture.md).
 

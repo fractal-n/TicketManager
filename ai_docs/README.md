@@ -1,8 +1,12 @@
 # ai_docs — RPIV working papers
 
-**Everything in this folder except this file is gitignored.** This README is committed so that a
-fresh clone still has the folder and its rules; the working papers themselves are not durable
-context and are not shared.
+**Everything in this folder is gitignored except this file and `roadmap.md`.** Those two are
+committed so a fresh clone has the folder, its rules, and what to build next. The per-unit working
+papers are not durable context and are not shared.
+
+The test for which side a file falls on: **does a cold session need it?** `roadmap.md` is cited from
+`CLAUDE.md`, so ignoring it would leave a dangling reference. A `plan.md` is addressed to the one
+session doing that unit and is dead weight the moment the unit closes.
 
 ## Layout
 
@@ -10,8 +14,8 @@ One directory per unit of work, named `TM-###-slug`:
 
 ```
 ai_docs/
-  README.md            this file — the only committed thing here
-  roadmap.md           ordered units with scope boundaries; read before starting one
+  README.md            this file — committed
+  roadmap.md           ordered units with scope boundaries — committed; read before starting one
   TM-001-foundation/
     design.md          Research + Plan, merged — this unit had no prior code to research
     validation.md      written once the work is verified

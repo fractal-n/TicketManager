@@ -40,7 +40,7 @@ tests/                            unit + critical-path integration; no database,
 docs/                             permanent, committed documentation
 mockups/                          static UI reference
 scripts/                          up, down, test, verify, migrate, format, token
-ai_docs/                          per-unit-of-work papers — gitignored
+ai_docs/                          roadmap + per-unit papers; only the roadmap and README are committed
 ```
 
 ## Documentation

@@ -17,7 +17,7 @@ Get-ChildItem ai_docs -Directory | Sort-Object Name    # highest existing key
 
 Next sequential key, `TM-###-slug`. Create `ai_docs/TM-###-slug/`. There is no index to update — the directory listing is the index, deliberately, so there is nothing to fall out of sync.
 
-`ai_docs/` contents are **gitignored**; only its `README.md` is committed. Everything else in there is a working paper.
+`ai_docs/` contents are **gitignored** except `README.md` and `roadmap.md`, which are durable enough that a fresh clone needs them. Everything else in there is a working paper.
 
 ## 1. Research → `research.md`
 

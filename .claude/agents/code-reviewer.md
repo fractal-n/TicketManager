@@ -60,7 +60,7 @@ Read `CLAUDE.md`, `docs/coding-standards.md`, and `docs/architecture.md` before 
 **Documentation and mockups** — not a lesser category here. This repository's whole value is being the authoritative context for a fresh session, so a defect in the docs *is* a defect in the product.
 
 - **A contradiction between two documents is the most severe finding available.** When two docs state incompatible rules, a fresh session follows whichever it reads first. Check any rule restated in more than one place: the transition table, the layer diagram, the status-code table, the logging rules, the script contracts.
-- **A citation pointing at something a fresh clone will not have.** `ai_docs/` contents are gitignored — only its `README.md` is committed. A doc citing `design.md` or `plan.md` is a dangling reference.
+- **A citation pointing at something a fresh clone will not have.** `ai_docs/` contents are gitignored except `README.md` and `roadmap.md`. A doc citing `design.md`, `research.md`, `plan.md`, or `validation.md` is a dangling reference.
 - **`CLAUDE.md` over its 150-line cap**, or carrying a settled architectural decision that belongs in the doc owning the topic. Apply the file's own inclusion test.
 - **A mockup's `.mock-banner` naming an endpoint that is not in the `architecture.md` endpoint map**, or a screen implying behaviour the API cannot serve.
 - **An instruction to maintain a file that does not work that way** — telling a session to update an index that is deliberately not an index, for instance.
