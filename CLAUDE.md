@@ -44,6 +44,7 @@ Reasoning behind the delegation rule (price ratio, rework budget): [rpiv-workflo
 RPIV — **Research → Plan → Implement → Validate**. Artifacts live in `ai_docs/TM-###-slug/`, gitignored.
 **Starting a unit of work? Read `ai_docs/roadmap.md` first.** It holds the ordered units with their scope boundaries — what the next one is, and what is deliberately out of it. Do not infer scope from the code.
 Commit direct to `master`, no branches — but every commit carries PR-level rigor: read every changed file end to end, *then* spawn `code-reviewer`. Both, not either.
+**This repository is public, and commit identity is repo-local.** Check `git config user.email` returns `hien_d_nguyen@outlook.com` before the first commit on any machine — `.git/config` is not committed, so a fresh clone falls back to the global work address and publishes it in metadata that no file-level review looks at. Set it with `git config user.email …`, **never `--global`**: every other repo on that machine wants the work address. Same rule for content — no employer names, internal systems, ticket keys, or real addresses. → [development-guide](docs/development-guide.md)
 **No lesson may be left in `ai_docs/`.** It graduates to `docs/` or this file before the unit of work closes.
 → [rpiv-workflow](docs/rpiv-workflow.md)
 

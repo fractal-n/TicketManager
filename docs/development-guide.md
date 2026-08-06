@@ -2,6 +2,34 @@
 
 Setup, running, migrations, and what each script guarantees. For coding rules see [coding-standards.md](coding-standards.md); for diagnosing a broken run see [ops-runbook.md](ops-runbook.md).
 
+## First, on any new machine: set the commit identity
+
+**This repository is public. Its git identity is deliberately not the machine's default.**
+
+```powershell
+git config user.name  "Hien Nguyen"                  # repo-local — no --global
+git config user.email "hien_d_nguyen@outlook.com"
+git config user.email                                # confirm before the first commit
+```
+
+**`.git/config` is not committed**, so this does not survive a clone. On a fresh machine the global
+config wins silently and the next commit publishes whatever address that holds — typically a work
+address. That is the whole trap: it lands in the author and committer headers, which are metadata,
+so nothing in a file-level review or a `grep` of the working tree will ever surface it. It is only
+visible in `git log`, and by then it is in history.
+
+**Never `--global`.** The address here is for this repository only; every other repository on the
+machine should keep the machine's normal identity. A global change would silently re-attribute
+unrelated work.
+
+This already had to be corrected once — the first five commits were authored under a work address
+and needed a history rewrite before publication. That is cheap with no remote and expensive after,
+because every clone and fork keeps the original headers.
+
+The same care applies to content: no employer names, internal system or tool names, ticket keys, or
+real email addresses. The seeded identities use the reserved `.local` domain precisely so nothing
+here resolves to a real mailbox.
+
 ## Prerequisites
 
 | Tool | Version | Notes |
