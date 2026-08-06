@@ -205,8 +205,19 @@ On Opus 5, `low` and `medium` deliver strong quality at a fraction of the tokens
 | Level | Use for |
 |---|---|
 | `medium` | Routine slices — an additive endpoint, a DTO, a straightforward query |
-| `high` | Default. Anything touching domain invariants or cross-layer wiring |
-| `xhigh` | Genuinely hard problems. Set `max_tokens` generously |
+| `high` | **Default, and it covers cross-layer wiring.** Also the right level for work whose failure modes can be enumerated in the plan, however many layers it spans |
+| `xhigh` | **Domain invariants and migrations**, plus anything genuinely hard. Set `max_tokens` generously |
+
+**Cross-layer wiring is `high`, not `xhigh`**, and that is a deliberate correction rather than an
+oversight. In a four-layer project almost every unit is cross-layer, so treating that property alone
+as expensive promotes everything and the ladder stops discriminating — an escalation rule that fires
+every time is the same as no rule. What actually distinguishes the top of the ladder is **whether
+Validate would catch the mistake.** A misordered `UseAuthentication` fails loudly on the first
+request; a wrong edge in the transition table or an EF rename silently generated as drop-and-create
+does not, and by then the cost is data rather than a red probe.
+
+So the escalation test is not "how many layers does this touch" but **"if I get this wrong, does
+anything downstream tell me?"** Where the answer is no, spend the effort.
 
 **An agent cannot change its own effort.** It is a request-level parameter set by the harness, and on Opus 5 it is explicitly not per-turn. So the obligation is:
 

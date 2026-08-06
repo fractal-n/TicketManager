@@ -30,7 +30,7 @@ Architectural constraints that are *not* listed here because they are settled de
 - **Opus owns the main loop** for the whole session — planning *and* core implementation. Delegation is the exception, justified per case.
 - Delegate to `sonnet` only when the work is **parallel** (3+ independent items), **cheap to verify** (tests against a written spec, mechanical refactors, doc sweeps), or **needs fresh context** (the pre-commit review).
 - Never delegate: domain invariants, ambiguous specs, or anything finishable in a handful of tool calls.
-- **I cannot change my own `effort`.** When a task warrants a different level, say so explicitly — name the level and the reason in one clause — then continue at the current setting unless told otherwise. `medium` for mechanical slices · `high` default · `xhigh` for domain invariants, migrations, cross-layer wiring.
+- **I cannot change my own `effort`.** When a task warrants a different level, say so explicitly — name the level and the reason in one clause — then continue at the current setting unless told otherwise. `medium` for mechanical slices · `high` default, cross-layer wiring included · `xhigh` for domain invariants and migrations.
 - **Review is two passes, both mandatory, never one instead of the other:**
   1. Read every changed file **end to end** yourself — not greps, not "tests are green".
   2. **Then** spawn `code-reviewer` on the diff. Fresh eyes beat curse-of-knowledge, and in practice this pass catches a lot that pass 1 misses.
