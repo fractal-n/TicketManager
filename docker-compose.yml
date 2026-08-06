@@ -30,6 +30,18 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
+      # appsettings.Development.json points at localhost, because scripts/migrate.ps1 runs dotnet ef
+      # on the *host*. Inside the container localhost is the container, so the service name has to
+      # override it here rather than the file being changed.
+      ConnectionStrings__Default: Host=db;Port=5432;Database=ticketmanager;Username=postgres;Password=postgres
+      # 18889 is the dashboard's OTLP listener; 18888 is its browser UI and the only port published,
+      # because nothing outside the compose network exports to it.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://dashboard:18889
+      OTEL_SERVICE_NAME: ticketmanager-api
+      # Declared so that `$env:Logging__EfSql = "true"; docker compose up -d api` actually reaches
+      # the container. Compose does not forward a host variable it was not told about, so without
+      # this line the SQL toggle in docs/ops-runbook.md would appear to work and change nothing.
+      Logging__EfSql: ${Logging__EfSql:-false}
     ports:
       - "8080:8080"
     volumes:

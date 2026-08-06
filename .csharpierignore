@@ -2,3 +2,9 @@
 # format hook skips this directory too, but that only covers single-file hook runs —
 # scripts/format.ps1 walks the whole repository and needs the rule here.
 docs/snippets/
+
+# EF owns the layout of these, and it rewrites AppDbContextModelSnapshot.cs on every
+# `migrations add`. Formatting them means the next migration's diff carries a wholesale
+# reformat of the snapshot alongside the actual schema change — exactly the formatting
+# noise the rule exists to prevent. Generated code keeps its generator's layout.
+src/TicketManager.Infrastructure/Persistence/Migrations/

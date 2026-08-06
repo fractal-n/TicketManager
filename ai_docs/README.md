@@ -67,3 +67,10 @@ runtime, so the first whose validation rests on probe output rather than a docum
 also the unit that established that **every script and hook contract TM-001 wrote had never once been
 executed**, four of them broken. Those lessons now live in `docs/`; what is still unproven is listed in
 [roadmap.md](roadmap.md) § Notes carried forward.
+
+`TM-003-persistence-observability` — the database, the seeder, and the log every later unit will debug
+through. The first unit where most of the work is **unreachable by any test at all**: the `DbContext`,
+the configurations, the migration, the seeder and the three health checks each need a database, which
+[testing-guide.md](../docs/testing-guide.md) forbids in the suite. Its risk sits almost entirely in the
+Validate step, which is the design working rather than a gap — and it repeated TM-002's lesson in a new
+place, finding four documented-but-never-executed contracts in compose and the scripts.

@@ -1,5 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Npgsql.OpenTelemetry" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Expressions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- docs/architecture.md puts Serilog/OTel wiring and anything touching the DbContext in this
+         layer, and the health-check abstractions live in the shared framework. Serilog.AspNetCore
+         drags this in transitively anyway; stating it means dropping that package later does not
+         silently break the health checks. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\TicketManager.Application\TicketManager.Application.csproj" />
   </ItemGroup>
 </Project>

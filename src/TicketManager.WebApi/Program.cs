@@ -1,13 +1,70 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Configuration.Json;
 using Scalar.AspNetCore;
+using Serilog;
+using TicketManager.Infrastructure;
+using TicketManager.Infrastructure.Observability;
+using TicketManager.Infrastructure.Persistence;
 using TicketManager.WebApi.Health;
 
-var builder = WebApplication.CreateBuilder(args);
+// Serilog cannot read IConfiguration before the builder exists, and a malformed appsettings.json
+// throws inside CreateBuilder. The bootstrap logger is what gives that one window a structured line
+// naming its stage, rather than an unformatted stack from the runtime.
+Log.Logger = SerilogSetup.CreateBootstrapLogger();
 
+WebApplicationBuilder builder;
+
+try
+{
+    builder = WebApplication.CreateBuilder(args);
+}
+catch (Exception exception)
+{
+    Log.Fatal(exception, "Startup failed at stage {Stage}", "Configuration loaded");
+    await Log.CloseAndFlushAsync();
+    return 1;
+}
+
+Log.Logger = SerilogSetup.CreateLogger(builder.Configuration);
+builder.Services.AddSerilog(Log.Logger);
+
+Log.Information(
+    "Configuration loaded: environment {Environment}, files {ConfigurationFiles}",
+    builder.Environment.EnvironmentName,
+    builder
+        .Configuration.Sources.OfType<JsonConfigurationSource>()
+        .Select(source => source.Path)
+        .ToArray()
+);
+
+// One flag takes the DbContext, the three health checks and the startup sequence together. The
+// integration tier boots this same Program in-process once per test against no database at all, so
+// without it every test in the suite would try to migrate Postgres.
+var databaseEnabled = builder.Configuration.GetValue("Database:Enabled", true);
+
+builder.Services.AddObservability(builder.Configuration);
+
+if (databaseEnabled)
+{
+    builder.Services.AddPersistence(builder.Configuration);
+}
+
+// Registered here as well as inside AddPersistence, because with no database there is no other
+// caller and MapHealthChecks below still needs the service. Calling it twice is a no-op.
 builder.Services.AddHealthChecks();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// Before StartAsync, so a schema that will not migrate is a container that never accepted a request
+// rather than one serving errors from a half-built database.
+if (databaseEnabled && !await DatabaseStartup.TryRunAsync(app.Services, CancellationToken.None))
+{
+    await Log.CloseAndFlushAsync();
+    return 1;
+}
+
+app.UseSerilogRequestLogging(SerilogSetup.RequestLogging);
 
 if (app.Environment.IsDevelopment())
 {
@@ -32,4 +89,24 @@ app.MapHealthChecks(
     }
 );
 
-app.Run();
+// Split rather than app.Run(): the bound URLs are only known once the server is listening, and
+// Listening is the stage that tells a reader boot finished rather than stalled. Wrapped because a
+// bound port fails here, and docs/ops-runbook.md's symptom table sends that reader to the last
+// startup line - which has to name this stage rather than be an unformatted stack.
+try
+{
+    await app.StartAsync();
+}
+catch (Exception exception)
+{
+    Log.Fatal(exception, "Startup failed at stage {Stage}", "Listening");
+    await Log.CloseAndFlushAsync();
+    return 1;
+}
+
+Log.Information("Listening: {Urls}", app.Urls.ToArray());
+
+await app.WaitForShutdownAsync();
+await Log.CloseAndFlushAsync();
+
+return 0;

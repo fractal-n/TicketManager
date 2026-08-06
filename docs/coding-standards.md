@@ -72,6 +72,19 @@ _logger.LogError("Failed to transition: {Error}", ex.Message);
 
 **The one token exception** is the `Listening` startup line, which prints a ready-to-paste dev bearer token. It is deliberate and it is the *only* place a token may be logged: it is inside an `IsDevelopment()` check, it signs against the committed local-only key, and it is what removes re-authentication from the loop entirely. Never log a token on a request path, never in any other environment, and **strip that line from any log excerpt copied into an artifact** — see [ops-runbook.md](ops-runbook.md).
 
+### The console JSON shape is a contract, not a preference
+
+The console sink writes a hand-written `ExpressionTemplate`, not Serilog's recommended
+`CompactJsonFormatter`. That looks like a gratuitous deviation and is not: compact format emits the
+level as `@l` and **omits it entirely for Information**, so `'"Level":"Error"'` and
+`jq 'select(.Level=="Error")'` — the two commands [ops-runbook.md](ops-runbook.md) tells you to
+run — would match nothing, silently, forever. `TraceId` and `SpanId` are top-level for the same
+reason: the diagnostic loop reads a `traceId` off a `ProblemDetails` response and filters the log
+with it.
+
+So the field names are consumed by documented commands. Changing the formatter means changing
+`ops-runbook.md` in the same commit, or the log stops answering the questions it exists to answer.
+
 ### Startup logging
 
 The rules above are request-scoped, but the highest-frequency local failure has no request at all — Postgres not ready, a migration that will not apply, malformed config, a bound port. Log the boot sequence as discrete structured lines:
@@ -88,7 +101,9 @@ Naming each migration is the point: *"migration failed"* is not diagnosable, *"`
 
 ### EF Core SQL logging
 
-An **environment variable override**, off by default: `Logging__EfSql=true` in compose, then `docker compose up -d api`. It must not live only in `appsettings.Development.json` — that file is baked into the image at build time, so toggling it there costs a rebuild. Command logging is far too noisy to read routinely but is precisely the diagnostic for a LINQ expression that will not translate, so it has to be flippable in seconds. Symptom-to-toggle mapping is in [ops-runbook.md](ops-runbook.md).
+An **environment variable override**, off by default: `Logging__EfSql=true` in compose, then `docker compose up -d api`. It must not live only in `appsettings.Development.json` — that file is baked into the image at build time, so toggling it there costs a rebuild. Compose has to *declare* the variable for a host-set value to reach the container at all.
+
+**Off means silent, not Warning.** EF queries `__EFMigrationsHistory` before that table exists and logs the expected miss at Error, so a Warning floor puts two Error lines into every clean first boot — which is worse than noise. A log where Error lines are routinely fine is a log whose Error lines nobody reads. Command logging is far too noisy to read routinely but is precisely the diagnostic for a LINQ expression that will not translate, so it has to be flippable in seconds. Symptom-to-toggle mapping is in [ops-runbook.md](ops-runbook.md).
 
 ## Comments
 

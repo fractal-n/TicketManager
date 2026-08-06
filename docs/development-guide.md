@@ -95,6 +95,27 @@ scripts/token.ps1 -Email bob@ticketmanager.local
 
 `GET /api/v1/auth/dev-token` backs this and needs no credentials. It is registered inside an `IsDevelopment()` check, so outside Development the route does not exist at all.
 
+### Seeded identities
+
+Three users, all sharing the password **`Password123!`**. `alice` is the admin `dev-token` mints for
+when no `?email=` is given.
+
+| Email | Display name |
+|---|---|
+| `alice@ticketmanager.local` | Alice Adams |
+| `bob@ticketmanager.local` | Bob Baker |
+| `carol@ticketmanager.local` | Carol Chen |
+
+`.local` is reserved by RFC 6762, so none of these resolves to a real mailbox — deliberate, in a
+public repository. Their ids are fixed literals rather than generated, so a `down.ps1 -Volumes`
+followed by `up.ps1` produces the same assignee and reporter values and evidence captured in one
+`validation.md` still means something in the next.
+
+Alongside them: one project, key `TM`, and twelve issues spread across every status, type and
+priority, with an `Activity` row for each creation, assignment and transition. The seeder reaches
+each issue's status by walking **legal** transitions rather than assigning the field, so a wrong edge
+in the workflow table fails the boot instead of quietly producing impossible data.
+
 ## Common commands
 
 ```powershell
@@ -149,6 +170,24 @@ Rules:
 - **Migrations are named descriptively** — `AddIssueLabels`, not `Migration2`. Startup logs each migration by name, and a name is only diagnostic if it says something.
 - Keep the schema plain relational. No `jsonb`, no arrays — a join table is clearer and keeps queries translatable.
 
+Three things about the generated files are settled and easy to undo by accident:
+
+- They land in `src/TicketManager.Infrastructure/Persistence/Migrations/`, because `migrate.ps1`
+  passes `--output-dir`. EF's own default is `Migrations/` at the project root, away from the
+  `DbContext` and configurations they belong with.
+- They are excluded from CSharpier (`.csharpierignore`) and marked `generated_code = true` in
+  `.editorconfig`. EF rewrites `AppDbContextModelSnapshot.cs` on **every** `migrations add`, so
+  formatting them would put a wholesale reformat of the snapshot into the next migration's diff, and
+  EF's block-scoped namespace would report `IDE0161` on every build forever. A permanent warning is
+  how a build stops being read.
+- `migrate.ps1` sets `ASPNETCORE_ENVIRONMENT=Development` itself. Unset, `dotnet ef` resolves
+  Production, never loads `appsettings.Development.json`, and `apply` has no connection string at all.
+
+**`dotnet ef` runs `Program.cs` only as far as `builder.Build()`.** Its host resolver intercepts
+there, which is precisely why the migrate-and-seed sequence sits *after* that line — at design time
+it never executes, so `migrations add` cannot try to migrate the database it is describing. Anything
+moved above `builder.Build()` runs on every `dotnet ef` invocation.
+
 Resetting the database entirely is in [ops-runbook.md](ops-runbook.md).
 
 ## Configuration
@@ -157,8 +196,36 @@ Resetting the database entirely is in [ops-runbook.md](ops-runbook.md).
 |---|---|---|
 | `appsettings.json` | yes | Defaults common to all environments |
 | `appsettings.Development.json` | **yes, including the JWT signing key** | Local connection string, 30-day token lifetime, dev signing key |
+| `appsettings.IntegrationTest.json` | yes | Turns the database and the log file off — the tier boots in-process against neither |
 | `*.local.json` | no — gitignored | Anything you need locally that others should not have |
 | compose environment | n/a | Overrides such as `Logging__EfSql=true` |
+
+Keys the application reads directly:
+
+| Key | Default | Effect |
+|---|---|---|
+| `ConnectionStrings:Default` | — | Required wherever `Database:Enabled` is true |
+| `Database:Enabled` | `true` | False removes the `DbContext`, the three health checks **and** the startup migrate/seed together. `/health` then reports an empty `checks` object rather than Unhealthy |
+| `Logging:EfSql` | `false` | True logs generated SQL. Off is *silent*, not Warning — EF probes `__EFMigrationsHistory` before it exists and logs that expected miss at Error, which would put two Error lines in every clean boot |
+| `Observability:LogFilePath` | `logs/api-.log` | Empty disables the rolling file sink |
+| `Observability:MinimumLevel` | `Information` | Floor for the application's own logs |
+
+**The connection string is `localhost` in the file and `db` in compose, and that is not a mistake.**
+`scripts/migrate.ps1` runs `dotnet ef` on the *host*, where Postgres is `localhost:5432`; inside the
+container `localhost` is the container. The container value is a compose environment override, so the
+file stays correct for the tool that reads it.
+
+The compose `api` service supplies four overrides, each for a reason worth knowing:
+
+```
+ConnectionStrings__Default      the container's route to db
+OTEL_EXPORTER_OTLP_ENDPOINT     http://dashboard:18889 - the dashboard's OTLP listener, not the
+                                18888 browser UI, which is the only port published
+OTEL_SERVICE_NAME               what the dashboard labels the traces
+Logging__EfSql                  declared as ${Logging__EfSql:-false}, because compose does not
+                                forward a host variable it was not told about - without the
+                                declaration the toggle below appears to work and changes nothing
+```
 
 The committed Development signing key is a deliberate decision, not an oversight — see [architecture.md](architecture.md#auth). Do not "fix" it by gitignoring the file; that breaks boot on every fresh clone. Any non-Development environment reads its key from configuration that is already excluded.
 

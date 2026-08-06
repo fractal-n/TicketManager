@@ -151,6 +151,8 @@ Coverage is not the goal; catching real defects is. These waste effort and calci
 |---|---|
 | Auto-properties and constructors | Testing the compiler |
 | EF configuration in isolation | Meaningless without a database; proven at Validate |
+| The seeder | Every path through it writes to a database. Its evidence is the `Seed complete` boot line and `/health`'s `seed` detail |
+| The three health checks | Each one *is* a database query. `/health`'s body at Validate is the proof |
 | Framework behaviour | Model binding, routing, and JSON serialisation are Microsoft's tests |
 | Private methods | Test them through the public behaviour that uses them, or make them their own type |
 | Log message text | Brittle, and the message will change for good reasons |

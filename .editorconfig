@@ -80,3 +80,10 @@ dotnet_naming_style.underscore_camel_case_style.capitalization = camel_case
 
 dotnet_naming_style.i_prefix_style.required_prefix = I
 dotnet_naming_style.i_prefix_style.capitalization = pascal_case
+
+# EF writes migrations with a block-scoped namespace and rewrites the model snapshot on every
+# `migrations add`, so file_scoped:warning above would report IDE0161 here on every build, forever.
+# Marking them generated is the fix; hand-editing is not, because the next migration undoes it.
+# EnforceCodeStyleInBuild exists to make these warnings visible, which only works while they are rare.
+[src/TicketManager.Infrastructure/Persistence/Migrations/*.cs]
+generated_code = true

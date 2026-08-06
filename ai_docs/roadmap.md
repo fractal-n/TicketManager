@@ -50,17 +50,31 @@ discards; and non-ASCII in a `.ps1` breaks PowerShell 5.1's parser at a line tha
 lessons are in [coding-standards.md](../docs/coding-standards.md),
 [development-guide.md](../docs/development-guide.md) and [ops-runbook.md](../docs/ops-runbook.md).
 
-### TM-003 — Persistence, seeding, and observability
+### TM-003 — Persistence, seeding, and observability ✅ done
 
-`AppDbContext`, EF configurations, the first migration, the idempotent seeder (3 users, a project, a
-spread of issues), Serilog with the console JSON sink plus OTLP to the dashboard, and the staged
-startup logging that names each migration.
+`AppDbContext`, four explicit EF configurations, the `InitialSchema` migration, the idempotent seeder
+(3 users, project `TM`, 12 issues), Serilog across three sinks, OTLP traces to the dashboard, the five
+staged startup lines, and `/health`'s three checks.
 
-Ends when: a cold `scripts/up.ps1` migrates and seeds from an empty volume, and the boot log reads as
-the five stages `ops-runbook.md` documents.
+Ended as specified: a cold `scripts/up.ps1` from an empty volume migrates, seeds, and prints exactly
+five log lines with no Error among them. Thirty tests.
 
-**Why here:** the startup log is the diagnostic channel every later unit debugs through. Building it
-after the code that needs it means debugging blind exactly once, which is once too many.
+**It absorbed TM-005's domain layer, deliberately.** The seeder needs a legitimate way to build twelve
+issues across five statuses, and a persistence-shaped `Issue` with a seed-only back door would have
+been rewritten by TM-005 inside the file with the highest cost-of-being-wrong in the project. So the
+entities, `IssueWorkflow`, `IssueHierarchy` and `Project.NextIssueKey` ship here with their tests, and
+the seeder reaches each status by walking *legal* transitions — which turns a wrong edge into a failed
+boot rather than quietly impossible data.
+
+Its real yield was again the gap between documented and executed. **Four contracts `docs/` described
+could not have worked:** compose passed the API no connection string at all; the OTLP endpoint was
+never wired, and the dashboard listens on 18889 rather than the published 18888; `Logging__EfSql` was
+undeclared in compose, so the documented toggle would have changed nothing; and `migrate.ps1` resolved
+Production, so `dotnet ef` never read a connection string. A fifth was subtler — EF logs its expected
+`__EFMigrationsHistory` miss at Error, which put two Error lines in every clean boot until the command
+logger was silenced rather than merely lowered. Lessons are in
+[coding-standards.md](../docs/coding-standards.md) and
+[development-guide.md](../docs/development-guide.md).
 
 ### TM-004 — Auth
 
@@ -76,16 +90,18 @@ one thing [architecture.md](../docs/architecture.md) says never to do.
 
 ### TM-005 — Issues, the first vertical slice
 
-The `Issue` entity with the hierarchy rule and the workflow transition table, `IssueService`,
-repository interface and EF implementation, create / get / patch / transition / assign, `Activity`
-written in the same transaction as every mutation, `ProblemDetails` middleware, and the full test
-pyramid.
+`IssueService`, the repository interface and its EF implementation, create / get / patch / transition
+/ assign, `Activity` written in the same transaction as every mutation, `ProblemDetails` middleware,
+and the full test pyramid. **The domain layer this unit was going to build arrived in TM-003**; what
+remains is everything above it.
 
 Ends when: the transition table is provably enforced end to end — the legal move succeeds, the
 illegal one returns `409` naming both states, and both are visible in `Activity`.
 
-**The unit that matters most.** Highest cost-of-being-wrong in the project: domain invariants, so no
-delegation, and worth flagging `xhigh` effort at the time.
+**Still the unit that matters most.** Transactional issue-key generation lives here, and it is the one
+place a naive implementation hands two concurrent creates the same key — `Project.NextIssueKey()`
+exists and mutates, but nothing yet persists it in the same transaction as an insert. No delegation,
+and worth flagging `xhigh` effort at the time.
 
 ### TM-006 — Search, filter, paging, and the board
 
@@ -126,23 +142,26 @@ already says is how the two drift apart.
 - **`code-reviewer` resolves as a `subagent_type`.** Confirmed in TM-002. Note retired.
 - **Script contracts are proven for the six scripts that exist.** Exit codes were measured directly
   rather than through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes
-  every reading look like 0 — and both failure paths were exercised: a served-but-wrong status, and
-  nothing listening at all. Two contracts are still open:
+  every reading look like 0. `migrate.ps1` is now exercised on all three verbs; `format.ps1 -Check`
+  was caught failing exactly this way during TM-003, so the rule earns its place twice. One contract
+  is still open:
   - `scripts/token.ps1` **does not exist**. TM-004 writes it, together with the dev-token line in
     `up.ps1`'s output. Its contract is already tabled in `development-guide.md`, and
     `.claude/skills/run-and-verify/SKILL.md` calls it in an example.
-  - `scripts/migrate.ps1` exists but **cannot succeed** until TM-003 adds a `DbContext` and
-    `Microsoft.EntityFrameworkCore.Design`. Verified only that it fails with EF's own diagnostic and a
-    non-zero exit, which is its documented behaviour for an EF error.
 - **Still specification, not observation:**
-  - `/health`'s three checks. The response *shape* shipped in TM-002 and is pinned by a unit test, but
-    `checks` is empty; TM-003 adds `database`, `migrations`, `seed` into it.
-  - The five staged startup lines in `ops-runbook.md`. The boot log is currently the ASP.NET default.
-  - `Logging__EfSql`, the rolling file sink, and OTLP reaching the dashboard — all TM-003. The `logs/`
-    bind mount is already proven writable by the non-root container user, so that much is settled.
+  - The dev bearer token on the `Listening` stage line, and Scalar pre-populating it. The stage logs
+    bound URLs today; the token arrives with TM-004, which is the first unit that can mint one.
+  - **OTLP is proven wired, not proven rendered.** The API exports to `http://dashboard:18889` and the
+    listener answers from inside the `api` container, but the dashboard is a browser UI with no query
+    API, so no agent can confirm a span appears in it. That last step is a human's eyes.
   - `CustomWebApplicationFactory`'s mock repository properties and `IntegrationTestBase`'s
-    `AuthorizedClient` / `UnauthorizedClient` as drawn in `testing-guide.md`. The factory currently
-    sets only the environment: mocks arrive with repositories (TM-003), tokens with auth (TM-004).
+    `AuthorizedClient` / `UnauthorizedClient` as drawn in `testing-guide.md`. The factory still sets
+    only the environment; mocks arrive with the repositories in TM-005, tokens with auth in TM-004.
+    What it gained in TM-003 is `Database:Enabled=false` in `appsettings.IntegrationTest.json`, which
+    is what keeps the tier booting against no database.
+- **The schema deliberately stops at four tables.** `users`, `projects`, `issues`, `activities` — no
+  `comments`, `labels` or `issue_labels`. Creating them in `InitialSchema` would have spent the live
+  demo, whose whole point is that Labels forces a genuine second migration.
 - **PowerShell 7 is untested.** The scripts avoid 7-only syntax on purpose, but no machine here has
   `pwsh`, so that is a claim from reading rather than an observation. Worth one real run if a 7.x box
   ever appears.
