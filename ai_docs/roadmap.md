@@ -76,17 +76,39 @@ logger was silenced rather than merely lowered. Lessons are in
 [coding-standards.md](../docs/coding-standards.md) and
 [development-guide.md](../docs/development-guide.md).
 
-### TM-004 — Auth
+### TM-004 — Auth ✅ done
 
 JWT issuance, `POST /auth/login`, the Development-only `GET /auth/dev-token` with `?email=`,
-authenticated-by-default with the anonymous carve-outs, `scripts/token.ps1`, Scalar pre-populated.
+authenticated-by-default via an authorization fallback policy, `scripts/token.ps1`, Scalar
+pre-populated, and the status-code half of `ProblemDetails`.
 
-Ends when: a token from `scripts/token.ps1` opens an authenticated endpoint and an absent token gets
-`401` as `ProblemDetails` carrying a `TraceId`.
+Ended as specified: a token from `scripts/token.ps1` opens an authenticated endpoint and an absent
+token gets `401` as `ProblemDetails` carrying a `TraceId` that finds the request in the log. Sixty-nine
+tests.
 
-**Why before issues:** `ReporterId` and `ActorId` come from `ClaimsPrincipal`. Building issues first
-means either stubbing identity and reworking it, or accepting an actor id from the body — which is the
-one thing [architecture.md](../docs/architecture.md) says never to do.
+**It added two endpoints the roadmap did not name**, because without them the exit criterion was
+unmeetable — after auth ships, login, dev-token, `/health` and `/alive` are all still anonymous, so
+there was nothing for a token to open. `GET /api/v1/auth/me` proves `sub` survives the round trip;
+`GET /api/v1/users` was already in the endpoint map, puts a real query behind auth, and feeds TM-007's
+switcher.
+
+Its real yield was three defects that **no amount of reading would have found**, two of them caught
+only because a criterion was checked rather than assumed:
+
+- **An incomplete login body answered `500`.** `System.Text.Json` does not enforce non-nullable
+  reference types, so a body omitting a field bound `null`, which reached `Trim()` and `Pbkdf2()`.
+  Every test and probe sent a complete body, so all of them were blind to it. Found by the
+  `code-reviewer` pass, not by pass 1.
+- **Every unknown URL answered `401`.** The authorization fallback policy applies to requests that
+  match *no endpoint*, which put every typo'd path into the runbook's "wrong token" row.
+- **Two boot-log regressions**: a sixth Information line from the dev-token mint, and two
+  DataProtection Warnings that `AddAuthentication` brings in for a subsystem this API does not use.
+
+Lessons are in [coding-standards.md](../docs/coding-standards.md),
+[architecture.md](../docs/architecture.md), [ops-runbook.md](../docs/ops-runbook.md) and
+[testing-guide.md](../docs/testing-guide.md). **KISS and YAGNI also became a written standard here** —
+`CLAUDE.md` hard rule 9 and a new opening section in `coding-standards.md`, landed before the code so
+this unit was the first held to them.
 
 ### TM-005 — Issues, the first vertical slice
 
@@ -94,6 +116,11 @@ one thing [architecture.md](../docs/architecture.md) says never to do.
 / assign, `Activity` written in the same transaction as every mutation, `ProblemDetails` middleware,
 and the full test pyramid. **The domain layer this unit was going to build arrived in TM-003**; what
 remains is everything above it.
+
+**`ProblemDetails` is now half done.** TM-004 shipped the status-code half — a bare `401`/`403`/`404`
+from the pipeline becomes `application/problem+json` with a `traceId`. What TM-005 still owes is the
+**exception** half: an `IExceptionHandler` mapping `DomainException` to `409` and `NotFoundException`
+to `404`. Until it lands, an unhandled exception is a bare `500` with no `traceId`.
 
 Ends when: the transition table is provably enforced end to end — the legal move succeeds, the
 illegal one returns `409` naming both states, and both are visible in `Activity`.
@@ -148,27 +175,25 @@ already says is how the two drift apart.
   queries so far are the health checks, and those are filtered out of the request instrumentation —
   so their spans have no parent. It fills in at TM-005 and TM-006, when real requests run real
   queries. Not a fault to chase.
-- **Script contracts are proven for the six scripts that exist.** Exit codes were measured directly
-  rather than through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes
-  every reading look like 0. `migrate.ps1` is now exercised on all three verbs; `format.ps1 -Check`
-  was caught failing exactly this way during TM-003, so the rule earns its place twice. One contract
-  is still open:
-  - `scripts/token.ps1` **does not exist**. TM-004 writes it, together with the dev-token line in
-    `up.ps1`'s output. Its contract is already tabled in `development-guide.md`, and
-    `.claude/skills/run-and-verify/SKILL.md` calls it in an example.
-- **Still specification, not observation:**
-  - The dev bearer token on the `Listening` stage line, and Scalar pre-populating it. The stage logs
-    bound URLs today; the token arrives with TM-004, which is the first unit that can mint one.
-  - **Half of the diagnostic loop.** `ops-runbook.md`'s step 3→4 — a failing response names the log
-    line that explains it — needs `TraceId` in *both* places. TM-003 proved the log half: every
-    request line carries `TraceId` and `SpanId`. Nothing yet puts one in a response body, because
-    there is no `ProblemDetails` middleware until TM-005. Until then the most-cited workflow in the
-    runbook is written against a contract that only half exists.
-  - `CustomWebApplicationFactory`'s mock repository properties and `IntegrationTestBase`'s
-    `AuthorizedClient` / `UnauthorizedClient` as drawn in `testing-guide.md`. The factory still sets
-    only the environment; mocks arrive with the repositories in TM-005, tokens with auth in TM-004.
-    What it gained in TM-003 is `Database:Enabled=false` in `appsettings.IntegrationTest.json`, which
-    is what keeps the tier booting against no database.
+- **All seven script contracts are now proven.** Exit codes were measured directly rather than
+  through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes every
+  reading look like 0. `migrate.ps1` is exercised on all three verbs; `format.ps1 -Check` was caught
+  failing exactly this way during TM-003, so the rule earns its place twice. `token.ps1` arrived in
+  TM-004 and was measured on all three outcomes — default, `-Email`, and an unknown user. Note
+  retired.
+- **The diagnostic loop is proven for status-code responses.** A `401` body's `traceId` was pasted
+  into a log filter and returned that request's line, in TM-004's `validation.md`. What is still
+  specification is the **exception** path: nothing maps a thrown `DomainException` to a
+  `ProblemDetails` `409` until TM-005, so an unhandled exception remains a bare `500` with no
+  `traceId`.
+- **The dev bearer token reaches the `Listening` line.** Confirmed in TM-004. **Scalar
+  pre-populating it is not confirmed** — `/scalar` answers `200` and the OpenAPI document carries the
+  `Bearer` scheme, but whether the field is actually filled is a browser observation, and the same
+  asymmetry as the dashboard applies: an agent can prove the wiring and never the rendering. Needs a
+  human eye.
+- **`CustomWebApplicationFactory` and `IntegrationTestBase` are real for the auth half.** TM-004 added
+  `UserRepositoryMock`, the `Replace<T>` helper, and `AuthorizedClient` / `UnauthorizedClient` minting
+  through the application's own issuer. The issue-side mocks arrive with the repositories in TM-005.
 - **The schema deliberately stops at four tables.** `users`, `projects`, `issues`, `activities` — no
   `comments`, `labels` or `issue_labels`. Creating them in `InitialSchema` would have spent the live
   demo, whose whole point is that Labels forces a genuine second migration.

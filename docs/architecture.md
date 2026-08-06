@@ -109,6 +109,7 @@ Prefix `/api/v1` as a plain path segment — no versioning package. OpenAPI come
 ```
 POST   /api/v1/auth/login                     seeded credentials → JWT
 GET    /api/v1/auth/dev-token   ?email=       Development only; no credentials needed
+GET    /api/v1/auth/me                        the caller, read from the token's claims
 GET    /api/v1/users            GET /api/v1/projects        GET /api/v1/labels
 
 GET    /api/v1/issues        ?q= &type= &status= &assigneeId= &epicId=
@@ -146,7 +147,9 @@ GET    /alive           liveness only
 Own-issued JWT, HS256 symmetric. The API is its own issuer, so there is no key distribution problem and no OIDC discovery to configure — asymmetric RSA/JWKS would be pure ceremony here.
 
 - Seeded users with hashed passwords; `POST /auth/login` returns an access token. **No refresh tokens at any point.**
-- Authenticated by default. Anonymous: `/auth/login`, `/auth/dev-token`, `/health`, `/alive`.
+- Authenticated by default, through an authorization **fallback policy** rather than a `RequireAuthorization()` per group. That is the direction the mistake should fall: a new endpoint is protected until someone opts it out, not open until someone remembers.
+- Anonymous, each saying so explicitly in `Program.cs`: `/auth/login`, `/auth/dev-token`, `/health`, `/alive` — **and** `/openapi/v1.json`, `/scalar`, and the catch-all below. Miss one of the last three and the API browser answers `401`, which reads as a broken Scalar rather than a working policy.
+- **A catch-all route returns `404` for an unmatched path.** ASP.NET Core applies the fallback policy to requests that match *no endpoint at all*, so without it every unknown URL answers `401` — and [ops-runbook.md](ops-runbook.md) sends anyone seeing a `401` after a token problem that, for a typo'd path, does not exist.
 - `Issue.ReporterId` and `Activity.ActorId` are read from `ClaimsPrincipal`, **never from the request body**. Accept an actor id from a client and any caller can forge history; this single rule is what makes the audit trail worth having, and it is the main thing real JWT buys over a trusted header.
 
 ### Token lifetime, and why refresh tokens are absent

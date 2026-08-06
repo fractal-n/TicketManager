@@ -47,6 +47,20 @@ try {
     Write-Host 'Health              http://localhost:8080/health'
     Write-Host 'Liveness            http://localhost:8080/alive'
     Write-Host ('Aspire dashboard    http://localhost:18888   (HTTP {0})' -f $dashboard.Status)
+
+    # The dev token this script's contract in docs/development-guide.md promises. Scalar is already
+    # pre-populated with the same token, so this is for curl and for pasting elsewhere. Strip this
+    # line from anything copied into an artifact.
+    Write-Host ''
+    $token = Get-DevToken -BaseUrl 'http://localhost:8080'
+
+    if ($token) {
+        Write-Host ('Dev bearer token    {0}' -f $token)
+        Write-Host 'Fresh one any time  scripts/token.ps1   (add -Email to switch user)'
+    }
+    else {
+        Write-Host 'Dev bearer token    unavailable - /api/v1/auth/dev-token did not answer.'
+    }
 }
 finally {
     Pop-Location

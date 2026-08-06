@@ -39,6 +39,8 @@ $env:Logging__EfSql = "true"; docker compose up -d api
 
 Step 3→4 is what makes this self-service: the correlation id in the error response names the log line, so you go from a failed request to its cause in one filter rather than by guessing. That only works because **every `ProblemDetails` response carries the `TraceId`**.
 
+It also only works because the two values are the *same* value. `ProblemDetails` is stamped from `Activity.Current?.TraceId`, the bare 32-hex id — **not** `Activity.Current?.Id`, which is the full `traceparent` (`00-<trace>-<span>-01`). Serilog's console template emits `@tr`, which is the 32-hex form. Use `.Id` and every error response carries a plausible correlation value that matches nothing in the log, forever, with nothing failing to announce it.
+
 In Git Bash, substitute `grep` for `Select-String`. If `jq` is available, `docker compose logs api --no-log-prefix | jq -c 'select(.Level=="Error")'` is cleaner — but do not depend on it being installed.
 
 ## Symptom → action
@@ -52,6 +54,8 @@ In Git Bash, substitute `grep` for `Select-String`. If `jq` is available, `docke
 | Paged results repeat or skip rows | The query's `OrderBy` | Non-deterministic sort with no unique tiebreaker |
 | `409` you did not expect | The transition table in `Domain/Issues/IssueWorkflow.cs` | A transition genuinely not allowed |
 | `401` on every request | `docker compose logs api` startup token line | Expired or wrong token — run `scripts/token.ps1` |
+| `401` on **one** path, others fine | The path itself, before the token | An unknown URL returns `404`, not `401` — so a `401` here means the route exists and refused you. If you expected `404`, check the catch-all in `Program.cs` is still `AllowAnonymous` |
+| `401` from `/scalar`, `/health` or `/alive` | Their `.AllowAnonymous()` in `Program.cs` | The authorization fallback policy applies to everything that does not opt out — including the API browser and the endpoint the compose healthcheck curls |
 | Dashboard empty | `docker compose ps dashboard`, then the API's OTLP config | Dashboard not up, or OTLP endpoint misconfigured |
 | Same stack trace three times | The code that logged it | Log-and-rethrow, which is banned — fix the code, not the log |
 | A hook appears to do nothing at all | `.claude/settings.json` — is that interpreter actually on `PATH`? | `pwsh` is absent from a stock Windows box. Hooks here call `powershell`; a missing interpreter fails silently, so the hook looks configured and does nothing |

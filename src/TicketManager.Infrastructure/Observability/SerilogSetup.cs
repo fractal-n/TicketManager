@@ -13,6 +13,8 @@ public static class SerilogSetup
 {
     private const string EfCommandLogger = "Microsoft.EntityFrameworkCore.Database.Command";
 
+    private const string DataProtectionLogger = "Microsoft.AspNetCore.DataProtection";
+
     // Hand-written rather than CompactJsonFormatter, which emits "@l" and drops the level entirely
     // for Information. docs/ops-runbook.md's diagnostic loop greps '"Level":"Error"' and pipes
     // jq 'select(.Level=="Error")', so compact format would make both silently match nothing.
@@ -53,6 +55,13 @@ public static class SerilogSetup
                     ? LogEventLevel.Information
                     : LogEventLevel.Fatal
             )
+            // Two Warnings on every clean boot - unpersisted keys, no XML encryptor - and both are
+            // inapplicable here: AddAuthentication brings DataProtection in, but this API protects
+            // nothing with it. There are no cookies, no auth tickets and no antiforgery tokens, and
+            // JWTs are signed with the configured symmetric key instead. Left audible, they teach
+            // the reader that Warnings in this log are ignorable, which is what makes the real ones
+            // invisible. Restore this line the moment anything cookie-based arrives.
+            .MinimumLevel.Override(DataProtectionLogger, LogEventLevel.Error)
             .Enrich.FromLogContext()
             .WriteTo.Console(formatter);
 

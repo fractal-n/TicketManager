@@ -58,21 +58,34 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
         builder.UseEnvironment("IntegrationTest");
         builder.ConfigureTestServices(services =>
         {
-            RemoveService<IIssueRepository>(services);
-            services.AddSingleton(IssueRepositoryMock.Object);
+            Replace<IUserRepository>(services, UserRepositoryMock.Object);
             // …
         });
     }
 
-    private static void RemoveService<TService>(IServiceCollection services)
+    // Remove-then-add, not a plain Add. Database:Enabled=false means AddPersistence never runs and
+    // there is usually nothing to remove — but a registration appearing later would otherwise win
+    // over the mock, silently, and the tests would start talking to a real repository.
+    private static void Replace<TService>(IServiceCollection services, TService instance)
+        where TService : class
     {
         foreach (var d in services.Where(d => d.ServiceType == typeof(TService)).ToList())
             services.Remove(d);
+
+        services.AddSingleton(instance);
     }
 }
 ```
 
-`IntegrationTestBase` exposes `AuthorizedClient` and `UnauthorizedClient`. Tokens are minted with the real issuer against the test signing key, so `[Authorize]`, policies, and `ClaimsPrincipal` are genuinely exercised rather than bypassed — which matters because `ReporterId` and `ActorId` are read from the principal.
+`IntegrationTestBase` exposes `AuthorizedClient` and `UnauthorizedClient`. Tokens are minted by resolving the application's own `IAccessTokenIssuer` from the factory, against the signing key in `appsettings.IntegrationTest.json` — so `[Authorize]`, the fallback policy, and the claim names are genuinely exercised rather than bypassed by a test-only authentication handler. That matters because `ReporterId` and `ActorId` are read from the principal, and because JwtBearer silently remaps `sub` unless `MapInboundClaims` is off.
+
+**Spell out the type argument when swapping in a mock.** `Replace<IUserRepository>(services, mock.Object)`, not `Replace(services, mock.Object)`. Inference takes the type from the argument, so passing a concrete implementation would register it under that type instead of the interface the app resolves — and every test would still compile while quietly talking to the wrong object.
+
+### One thing lives here that is not an integration test
+
+`PasswordHasherTests` boots no host and touches no database. It sits in this project because it is the only one that already references `Infrastructure`, and a fifth test tier holding a single class is not worth the row in the table above. `PasswordHasher` is `public` partly so this works without DI.
+
+It earns its place: `Verify` parses a value read back from the database, and its contract is to **deny the login rather than throw** on a malformed one — so one corrupt row cannot become a 500 on a path that has a correct answer. Nothing else in the suite reaches that branch, because the service tier mocks `IPasswordHasher` out entirely and the login integration test only ever round-trips a hash the class produced itself.
 
 `appsettings.IntegrationTest.json` plus `ASPNETCORE_ENVIRONMENT=IntegrationTest` supplies configuration. `Program.cs` reads configuration before `WebApplicationFactory`'s hooks run, so the variable has to be set before the host is built — do it in a **static** constructor and never unset it. An instance constructor that sets it and a `Dispose` that clears it race under xUnit's parallel execution: one factory's teardown blanks the variable while another is still booting.
 

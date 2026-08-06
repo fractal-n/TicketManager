@@ -1,6 +1,14 @@
+using System.Text;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using TicketManager.Application.Auth;
+using TicketManager.Application.Users;
 using TicketManager.Infrastructure.Health;
 using TicketManager.Infrastructure.Persistence;
 using TicketManager.Infrastructure.Security;
@@ -23,8 +31,11 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 
-        services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<PasswordHasher>();
+        services.TryAddSingleton(TimeProvider.System);
+        // TryAdd, and registered by AddAuth too: DatabaseSeeder below needs a hasher, so this method
+        // would otherwise depend on AddAuth having been called first without saying so anywhere.
+        services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<DatabaseSeeder>();
 
         // The three checks docs/ops-runbook.md publishes. They exist only where a database does, so
@@ -34,6 +45,71 @@ public static class DependencyInjection
             .AddCheck<DatabaseHealthCheck>("database")
             .AddCheck<MigrationsHealthCheck>("migrations")
             .AddCheck<SeedHealthCheck>("seed");
+
+        return services;
+    }
+
+    // Deliberately not gated on Database:Enabled, unlike AddPersistence. The integration tier boots
+    // this same Program in-process against no database and still has to exercise [Authorize] with a
+    // real token, so authentication has to exist wherever the app does.
+    public static IServiceCollection AddAuth(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        var options =
+            configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
+
+        if (options.SigningKey.Length < JwtOptions.MinimumSigningKeyLength)
+        {
+            throw new InvalidOperationException(
+                $"Jwt:SigningKey must be at least {JwtOptions.MinimumSigningKeyLength} characters - "
+                    + "HS256 requires a 256-bit key. appsettings.Development.json commits a "
+                    + "local-only key on purpose (see docs/architecture.md, Auth); any other "
+                    + "environment supplies its own through configuration git already excludes."
+            );
+        }
+
+        services.AddSingleton(options);
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.AddScoped<AuthService>();
+        services.AddScoped<UserService>();
+
+        services
+            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(jwt =>
+            {
+                // Left at its default, this rewrites `sub` to ClaimTypes.NameIdentifier. The token
+                // still validates, so nothing looks wrong - but principal.FindFirst("sub") returns
+                // null and every endpoint that reads the actor id gets nothing.
+                jwt.MapInboundClaims = false;
+
+                jwt.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = options.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = options.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = new SymmetricSecurityKey(
+                        Encoding.UTF8.GetBytes(options.SigningKey)
+                    ),
+                    ValidateLifetime = true,
+                };
+            });
+
+        // Authenticated by default, per docs/architecture.md. A fallback policy rather than a
+        // RequireAuthorization() per group, because it makes a *new* endpoint protected until
+        // someone opts it out - the safe direction for the mistake to fall. Every carve-out says so
+        // explicitly in Program.cs, and there are more of them than architecture.md's list of four:
+        // OpenAPI, Scalar and the catch-all that keeps an unknown URL a 404 all need it too.
+        services.AddAuthorization(authorization =>
+            authorization.FallbackPolicy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .Build()
+        );
 
         return services;
     }

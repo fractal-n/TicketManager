@@ -1,6 +1,6 @@
-# Shared HTTP probe for up.ps1 and verify.ps1. Dot-sourced, not run: it defines one function and
-# does nothing on its own. The leading underscore marks it as not being one of the commands in
-# docs/development-guide.md.
+# Shared HTTP probe for up.ps1, verify.ps1 and token.ps1. Dot-sourced, not run: it defines one
+# function and does nothing on its own. The leading underscore marks it as not being one of the
+# commands in docs/development-guide.md.
 
 if (-not ('System.Net.Http.HttpClient' -as [type])) {
     # PowerShell 5.1 runs on .NET Framework, which does not load System.Net.Http by default. On 7.x
@@ -12,6 +12,10 @@ function Invoke-HttpProbe {
     param(
         [Parameter(Mandatory = $true)][string]$Method,
         [Parameter(Mandatory = $true)][string]$Url,
+        [string]$BearerToken,
+        [string]$Body,
+        [string]$ContentType = 'application/json',
+        [switch]$ReadBody,
         [int]$TimeoutSeconds = 10
     )
 
@@ -21,8 +25,17 @@ function Invoke-HttpProbe {
     $httpMethod = New-Object System.Net.Http.HttpMethod($Method)
     $request = New-Object System.Net.Http.HttpRequestMessage($httpMethod, $Url)
 
+    if ($BearerToken) {
+        $request.Headers.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $BearerToken)
+    }
+
+    if ($PSBoundParameters.ContainsKey('Body')) {
+        $request.Content = New-Object System.Net.Http.StringContent($Body, [System.Text.Encoding]::UTF8, $ContentType)
+    }
+
     $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $status = 0
+    $content = $null
 
     try {
         # HttpClient rather than Invoke-WebRequest: 5.1's cmdlet throws on every non-2xx and has no
@@ -31,6 +44,11 @@ function Invoke-HttpProbe {
         # request thread - a script has neither one of those nor an await to use on 5.1.
         $response = $client.SendAsync($request).GetAwaiter().GetResult()
         $status = [int]$response.StatusCode
+
+        if ($ReadBody) {
+            $content = $response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        }
+
         $response.Dispose()
     }
     catch {
@@ -40,6 +58,9 @@ function Invoke-HttpProbe {
     }
     finally {
         $stopwatch.Stop()
+        if ($request.Content) {
+            $request.Content.Dispose()
+        }
         $request.Dispose()
         $client.Dispose()
     }
@@ -49,5 +70,31 @@ function Invoke-HttpProbe {
         Url       = $Url
         Status    = $status
         ElapsedMs = [int]$stopwatch.Elapsed.TotalMilliseconds
+        Body      = $content
     }
+}
+
+# Fetches a Development token the way scripts/token.ps1 does, for callers that need one before they
+# can probe anything authenticated. Returns $null when the API did not answer or the user is absent,
+# which the caller reports rather than dying on - a missing token is a finding, not a crash.
+function Get-DevToken {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseUrl,
+        [string]$Email
+    )
+
+    $url = $BaseUrl + '/api/v1/auth/dev-token'
+    if ($Email) {
+        $url = $url + '?email=' + [uri]::EscapeDataString($Email)
+    }
+
+    $result = Invoke-HttpProbe -Method GET -Url $url -ReadBody
+
+    if ($result.Status -ne 200 -or -not $result.Body) {
+        return $null
+    }
+
+    # ConvertFrom-Json is present on 5.1. The property name is camelCase because the API serialises
+    # with JsonSerializerDefaults.Web.
+    return ($result.Body | ConvertFrom-Json).accessToken
 }

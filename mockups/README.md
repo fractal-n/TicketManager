@@ -65,11 +65,12 @@ means a card is scannable without reading it.
 
 ## Data in the mockups
 
-Issue keys, titles, and dates are illustrative and hand-written. The three identities — `Hien Nguyen`
-(admin), `Bob Chen`, `Carol Diaz` — stand in for whatever the seeder ends up creating; three is the
-minimum that makes the user switcher meaningful and matches the `3 users` in the `/health` example in
-[ops-runbook.md](../docs/ops-runbook.md). Nothing here is a contract — the endpoint names in the
-table above are.
+Issue keys, titles, and dates are illustrative and hand-written. The three identities — `Alice Adams`
+(the admin `dev-token` mints for), `Bob Baker`, `Carol Chen` — are the users the seeder actually
+creates, at `@ticketmanager.local`; three is the minimum that makes the user switcher meaningful and
+matches the `3 users` in the `/health` example in [ops-runbook.md](../docs/ops-runbook.md). They were
+placeholders until TM-003 settled the seed and TM-004 built the switcher. Nothing else here is a
+contract — the endpoint names in the table above are.
 
 ## Conventions
 

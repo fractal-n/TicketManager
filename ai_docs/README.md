@@ -68,6 +68,14 @@ also the unit that established that **every script and hook contract TM-001 wrot
 executed**, four of them broken. Those lessons now live in `docs/`; what is still unproven is listed in
 [roadmap.md](roadmap.md) § Notes carried forward.
 
+`TM-004-auth` — JWT, login, the dev token, and authenticated-by-default. The first unit where the
+**second review pass caught something the first missed**: an incomplete login body answered `500`
+instead of `401`, because `System.Text.Json` binds a missing property as `null` regardless of the
+non-nullable declaration — and every test sent a complete body, so the whole suite was blind to it.
+Two more defects came from checking an acceptance criterion rather than assuming it: unknown URLs
+answering `401`, and two boot-log regressions. It also landed **KISS and YAGNI as a written
+standard** before writing any of its own code.
+
 `TM-003-persistence-observability` — the database, the seeder, and the log every later unit will debug
 through. The first unit where most of the work is **unreachable by any test at all**: the `DbContext`,
 the configurations, the migration, the seeder and the three health checks each need a database, which

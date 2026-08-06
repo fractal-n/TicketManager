@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using TicketManager.Application.Auth;
 using TicketManager.Domain.Activities;
 using TicketManager.Domain.Issues;
 using TicketManager.Domain.Projects;
 using TicketManager.Domain.Users;
-using TicketManager.Infrastructure.Security;
 
 namespace TicketManager.Infrastructure.Persistence;
 
@@ -16,7 +16,7 @@ internal sealed record SeedSummary(
 
 internal sealed class DatabaseSeeder(
     AppDbContext db,
-    PasswordHasher passwordHasher,
+    IPasswordHasher passwordHasher,
     TimeProvider clock
 )
 {
@@ -26,11 +26,7 @@ internal sealed class DatabaseSeeder(
     // would put a silent off-by-one between a user's id and their email.
     private static readonly SeedUser[] Users =
     [
-        new(
-            new Guid("0199a000-0000-7000-8000-000000000001"),
-            "alice@ticketmanager.local",
-            "Alice Adams"
-        ),
+        new(new Guid("0199a000-0000-7000-8000-000000000001"), SeedUsers.AdminEmail, "Alice Adams"),
         new(
             new Guid("0199a000-0000-7000-8000-000000000002"),
             "bob@ticketmanager.local",

@@ -91,9 +91,12 @@ A bearer token is logged at startup and Scalar pre-populates it, so the API is b
 ```powershell
 scripts/token.ps1              # fresh token for the seeded admin → clipboard
 scripts/token.ps1 -Email bob@ticketmanager.local
+$t = scripts/token.ps1         # only the token reaches the pipeline
 ```
 
 `GET /api/v1/auth/dev-token` backs this and needs no credentials. It is registered inside an `IsDevelopment()` check, so outside Development the route does not exist at all.
+
+**Only the token goes to stdout**; every status line goes to the host. That is what makes `$t = scripts/token.ps1` yield a usable token rather than a token with three lines of chatter attached. A clipboard failure — a headless or remote session has no clipboard — warns and still exits 0, because the token on stdout is the load-bearing output.
 
 ### Seeded identities
 
@@ -150,7 +153,7 @@ Each script is a thin, predictable wrapper. Exit codes matter — hooks and the 
 | `verify.ps1` | `-Paths <list>` | every probe returned its expected status | any probe failed, or API unreachable | one line per probe: method, path, status, elapsed — paste into `validation.md` |
 | `migrate.ps1` | `add <Name>` \| `apply` \| `list` | migration succeeded | EF error | migration names applied |
 | `format.ps1` | `-Check` | formatted, or already clean | `-Check` and files need changes | changed file list |
-| `token.ps1` | `-Email <addr>` | token minted and copied | API unreachable | the raw token |
+| `token.ps1` | `-Email <addr>` | token minted | API unreachable, or no such seeded user | the raw token, on stdout **alone** |
 
 `verify.ps1` is the one to understand properly: it is the **only** thing that proves the Postgres queries work, because no test touches the database. Its output is pasted verbatim into `validation.md`. See [testing-guide.md](testing-guide.md) for why the suite is arranged that way.
 
@@ -196,7 +199,7 @@ Resetting the database entirely is in [ops-runbook.md](ops-runbook.md).
 |---|---|---|
 | `appsettings.json` | yes | Defaults common to all environments |
 | `appsettings.Development.json` | **yes, including the JWT signing key** | Local connection string, 30-day token lifetime, dev signing key |
-| `appsettings.IntegrationTest.json` | yes | Turns the database and the log file off — the tier boots in-process against neither |
+| `appsettings.IntegrationTest.json` | yes | Turns the database and the log file off — the tier boots in-process against neither. Carries **its own** signing key, so a token minted by the suite cannot open the running stack |
 | `*.local.json` | no — gitignored | Anything you need locally that others should not have |
 | compose environment | n/a | Overrides such as `Logging__EfSql=true` |
 
@@ -205,6 +208,9 @@ Keys the application reads directly:
 | Key | Default | Effect |
 |---|---|---|
 | `ConnectionStrings:Default` | — | Required wherever `Database:Enabled` is true |
+| `Jwt:SigningKey` | — | **Required always.** HS256, read as UTF-8, minimum 32 characters. Startup throws naming the key if it is missing or short |
+| `Jwt:Issuer` / `Jwt:Audience` | `ticketmanager` | Both validated on every request; a token signed for one issuer will not open another |
+| `Jwt:AccessTokenLifetime` | `08:00:00` | A `TimeSpan`. `appsettings.Development.json` overrides it to `30.00:00:00` |
 | `Database:Enabled` | `true` | False removes the `DbContext`, the three health checks **and** the startup migrate/seed together. `/health` then reports an empty `checks` object rather than Unhealthy |
 | `Logging:EfSql` | `false` | True logs generated SQL. Off is *silent*, not Warning — EF probes `__EFMigrationsHistory` before it exists and logs that expected miss at Error, which would put two Error lines in every clean boot |
 | `Observability:LogFilePath` | `logs/api-.log` | Empty disables the rolling file sink |
@@ -233,7 +239,7 @@ Environment-variable overrides use the standard double-underscore form and take 
 
 ```
 Logging__EfSql=true                    # log generated SQL — noisy, on demand only
-Jwt__AccessTokenLifetimeDays=30
+Jwt__AccessTokenLifetime=30.00:00:00   # a TimeSpan, so 8 hours and 30 days share one key
 ConnectionStrings__Default=…
 ```
 

@@ -2,6 +2,37 @@
 
 Rules you follow while writing code. For *reading* logs and diagnosing failures, see [ops-runbook.md](ops-runbook.md).
 
+## Simplicity — KISS and YAGNI
+
+**Build the simplest thing that satisfies the requirement in front of you, and build nothing the requirement did not ask for.**
+
+Two acronyms every reader already knows, written down anyway, because AI-generated code fails them in one specific and predictable direction: **it generalises early.** An interface with a single implementation and no test double, a `Repository<T>`, an options record with one caller, a strategy pattern over a two-arm `switch`, a cache nobody measured — each looks like foresight and is a bet on a future this project's roadmap does not contain. The cost is not the code; it is that every later reader pays to understand an abstraction that never earned itself.
+
+The test, applied at the moment you reach for something:
+
+> **KISS** — is there a shorter version a reader understands on the first pass? Take it.
+> **YAGNI** — name the caller that needs this **today**. If you cannot name one, do not build it.
+
+| Reaching for | Write instead |
+|---|---|
+| An interface with one implementation and no test double | The concrete class. Extract the interface when a second caller or a mock appears |
+| A generic base class or `Repository<T>` | The specific repository this feature needs |
+| A configuration key nothing reads yet | A constant |
+| A new abstraction to avoid duplicating three lines | The three lines. Duplication is cheaper than the wrong abstraction |
+| A parameter, overload or flag "for later" | Nothing. `git` remembers the idea; the signature does not have to |
+| A `try/catch` for a condition that cannot occur | Nothing — already banned under [Errors and validation](#errors-and-validation) |
+
+### What this rule does *not* license
+
+This is the half that matters, because YAGNI is the easiest principle to point at something deliberate and call it waste. **None of the following is speculation — each is a settled requirement with its reasoning recorded**, and a session that deletes one has misapplied this section:
+
+- **The four layers.** They are deliberately *not* the simplest thing. [architecture.md](architecture.md) accepts "a change often touches four projects instead of one" knowingly, because demonstrating structure is part of this project's point. Simplify *within* the architecture, never by collapsing it.
+- **Repository interfaces.** They have a caller today: [testing-guide.md](testing-guide.md) requires Moq'd repositories because no test may touch a database.
+- **The unique tiebreaker on every paged query, the explicit transition table, explicit EF configuration.** Each exists because a specific failure is otherwise invisible — non-deterministic paging, an unlisted transition, a Postgres identifier folded to lower case.
+- **Comments and Labels, specified and unimplemented.** Deliberately held back as the live-demo slice, not forgotten.
+
+The distinction is simple: YAGNI applies to a future **you are imagining**. It does not apply to a requirement someone already wrote down and explained.
+
 ## Async
 
 **Async only where real I/O happens** — EF Core and HTTP — always taking a `CancellationToken`. The `Domain` layer has zero `Task`-returning methods.
@@ -146,6 +177,7 @@ Each states a constraint or consequence the surrounding code cannot show: a corr
 ## Errors and validation
 
 - Validation failures, workflow violations, and missing resources all return RFC 9457 `ProblemDetails`. Never a bare string, never a 500 for an expected condition.
+- **`System.Text.Json` does not enforce non-nullable reference types.** A request record declared `record LoginRequest(string Email, string Password)` binds `null` into either property when the JSON body omits it — no binding failure, no 400. So a non-nullable property on a request DTO is a *statement of intent*, not a guarantee, and the first thing that dereferences it throws. Check the fields a handler actually depends on, at the boundary, and return the status that endpoint already returns for bad input. This shipped as a 500 on `POST /auth/login` — the one endpoint whose entire job is to answer 401 — and passed every test, because every test sent a complete body.
 - **Every error response includes the `TraceId`**, so a failing request names the log line that explains it.
 - Domain invariant violations throw a domain exception; middleware translates it to `409`. The domain does not know about HTTP status codes.
 - Validate at the boundary. Do not re-validate the same invariant in three layers — pick the layer that owns the rule and trust it downstream.
