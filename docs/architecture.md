@@ -134,6 +134,7 @@ GET    /alive           liveness only
 
 - Errors are RFC 9457 `ProblemDetails` everywhere, including validation failures, and **every error response carries the `TraceId`** so a failing request names the log line that explains it.
 - `400` validation · `401` unauthenticated · `403` unauthorised · `404` missing · `409` workflow or hierarchy violation · `422` semantically invalid payload.
+- **Two of those six have no producer, deliberately.** `403` cannot occur because authentication is the entire boundary — § What authorisation actually enforces, under Auth. `422` cannot occur because **every boundary rejection answers `400`**: a blank title, an out-of-range enum, a negative `StoryPoints` and a malformed body are one class of bad request, and splitting them across `400` and `422` would give that class two response shapes with nothing consuming the difference. Both codes stay listed because they are the contract this shape would grow into; neither is a gap to fill. A `403` or `422` observed from this API means something was added without this list being updated.
 - List responses are enveloped: `{ items, page, pageSize, totalCount }`.
 - `PATCH` accepts partial bodies. Absent properties are untouched; an explicit `null` clears a nullable field.
 - Every mutation writes one or more `Activity` rows in the same transaction as the change.
@@ -150,7 +151,22 @@ Own-issued JWT, HS256 symmetric. The API is its own issuer, so there is no key d
 - Authenticated by default, through an authorization **fallback policy** rather than a `RequireAuthorization()` per group. That is the direction the mistake should fall: a new endpoint is protected until someone opts it out, not open until someone remembers.
 - Anonymous, each saying so explicitly in `Program.cs`: `/auth/login`, `/auth/dev-token`, `/health`, `/alive` — **and** `/openapi/v1.json`, `/scalar`, and the catch-all below. Miss one of the last three and the API browser answers `401`, which reads as a broken Scalar rather than a working policy.
 - **A catch-all route returns `404` for an unmatched path.** ASP.NET Core applies the fallback policy to requests that match *no endpoint at all*, so without it every unknown URL answers `401` — and [ops-runbook.md](ops-runbook.md) sends anyone seeing a `401` after a token problem that, for a typo'd path, does not exist.
-- `Issue.ReporterId` and `Activity.ActorId` are read from `ClaimsPrincipal`, **never from the request body**. Accept an actor id from a client and any caller can forge history; this single rule is what makes the audit trail worth having, and it is the main thing real JWT buys over a trusted header.
+- `Issue.ReporterId` and `Activity.ActorId` are read from `ClaimsPrincipal`, **never from the request body**. Accept an actor id from a client and any caller can forge history; this single rule is what makes the audit trail worth having, and it is the main thing real JWT buys over a trusted header. This document owns that rule; [coding-standards.md](coding-standards.md) § Security points here rather than restating it.
+
+### What authorisation actually enforces — authentication, and nothing finer
+
+Stated positively, because the non-goals above say what is *absent* and nothing says what is in force. **Authentication is the entire boundary.** Any authenticated user may read, create, patch, transition and assign any issue. There is no per-issue ownership check, no reporter-only edit, no role, and no reason for the reader to go looking for one.
+
+That follows from the non-goals — permission schemes are out of scope — but it needs saying in its own right, because the alternative is worse than the absence. **A partial ownership check is a liability, not a half-measure:** one endpoint enforcing "only the reporter may edit" reads, to the next person, as evidence that the application has an authorisation model. They then trust it on every other endpoint, none of which has one. An absent boundary is understood correctly by everyone; an inconsistent boundary is understood correctly by nobody.
+
+So the rule for adding an endpoint is: authenticated by default via the fallback policy, and no resource-level check unless permission schemes come *into* scope as a unit of work — at which point every endpoint gets one together.
+
+**One specified exception, named here so the Comments slice does not read as a violation of this section:** **author-only comment editing**, listed under the UI auth flow below as one of the features user switching exists to demonstrate. That is not a permission scheme creeping in — it is an authorship rule on a user-authored artefact, sitting beside the identity rule rather than above it, and it reaches exactly one entity. Whether it also covers deletion is for the Comments slice to settle; nothing about it generalises to issues, and it does not license a second exception.
+
+Two consequences worth stating rather than leaving to be rediscovered:
+
+- **This is the mechanism behind `403` having no producer** (§ Contracts, above): a fallback policy of `RequireAuthenticatedUser` cannot forbid an authenticated caller, because there is nothing to be forbidden *from*. An unauthenticated caller gets `401`, an unknown path gets `404` via the catch-all above, and the dev-token route 404s outside Development rather than 403ing.
+- **What this does not relax is the identity rule above.** Anyone may transition an issue; nobody may transition it as somebody else.
 
 ### Token lifetime, and why refresh tokens are absent
 

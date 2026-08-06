@@ -108,6 +108,12 @@ Per endpoint: the happy path, plus the one or two failure modes that actually ma
 
 For issues, the critical paths are: create, transition (legal *and* illegal), assign, search with filters, and the board query. Not every `PATCH` field permutation.
 
+### Over-posting is on the list, and it is the exception to "don't test framework behaviour"
+
+Two more earn a place: **a body field the server owns is ignored**, and **the actor comes from the token**. Send `reporterId` on a create and assert the stored reporter is the token's `sub`; send `status` on a `PATCH` and assert the status did not move and no `Status` activity was written.
+
+These look like they belong under *Framework behaviour* in the don't-test table below, and the distinction is worth being explicit about, because the two rules otherwise contradict each other. What is not worth testing is that `System.Text.Json` discards unknown properties — that is Microsoft's test. What **is** worth testing is that **this endpoint's contract omits the field**, which is a decision about our code that the framework's behaviour then makes invisible. Nothing in the DTO, the response, or the status code distinguishes "the field is not on the contract" from "the field is on the contract and was honoured". A silent success is exactly the failure a test exists to catch, and this one is a security boundary — [coding-standards.md](coding-standards.md) § Security explains what the omission is protecting.
+
 ## WireMock — documented, not referenced
 
 WireMock.Net is the usual way to stub outbound HTTP in .NET integration tests. **This application makes no outbound HTTP calls**, so the package is deliberately absent — adding it would boot a mock server that nothing dials.

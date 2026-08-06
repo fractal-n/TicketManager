@@ -183,6 +183,89 @@ Each states a constraint or consequence the surrounding code cannot show: a corr
 - Validate at the boundary. Do not re-validate the same invariant in three layers — pick the layer that owns the rule and trust it downstream.
 - No defensive error handling for conditions that cannot occur. Trust internal code and framework guarantees; guard only at genuine boundaries (request input, database).
 
+## Security
+
+Nothing in this stack is hardened and it is not trying to be — see [ops-runbook.md](ops-runbook.md) §
+Security notes for what is deliberately absent, and [architecture.md](architecture.md) § Auth for the
+authorisation model. What follows is the smaller set that still applies: **rules about untrusted input,
+applied while writing the line.** Each one is here because the wrong version compiles, passes every
+test, and fails only in a way that costs data or credibility.
+
+### The request body is not a source of identity
+
+`Issue.ReporterId` and `Activity.ActorId` come from `ClaimsPrincipal`, never from a body field. Owned
+by [architecture.md](architecture.md) § Auth, with the reasoning, and not restated here so the two
+cannot drift.
+
+### A request DTO is an allow-list
+
+A field absent from the record cannot be set, so **what a contract omits is part of its design.** The
+issue PATCH contract carries `Title`, `Description`, `Priority` and `StoryPoints` and deliberately
+carries **no `Status`** — status changes only through `POST /issues/{key}/transition`, because a
+`Status` field on a PATCH would route around the transition table entirely: create in `Backlog`, PATCH
+to `Done`, no `409`, no `Activity` row. Likewise no `Key`, `Id` or `CreatedAt` on create — the domain
+generates those three — and no `ReporterId`, which comes from the token.
+
+**This needs a test, not a reading.** `System.Text.Json` discards unknown JSON properties silently,
+which is the safe direction — but it means the difference between "the server ignores this field" and
+"the server honours this field" is invisible in the DTO and invisible in the response. So an
+over-posting attempt is an integration test: send the field, assert the stored value came from the
+token or was left alone. See [testing-guide.md](testing-guide.md) § "Critical paths only".
+
+### Hand-written SQL is parameterised, always
+
+EF's LINQ always parameterises. Hand-written SQL parameterises only if you pick the overload that does,
+and the two overloads differ by three characters in the name:
+
+```csharp
+// ✅ FormattableString — EF emits a bound parameter
+db.Projects.FromSql($"SELECT * FROM projects WHERE key = {key} FOR UPDATE")
+
+// ❌ string — the value is concatenated into the statement text
+db.Projects.FromSqlRaw($"SELECT * FROM projects WHERE key = {key} FOR UPDATE")
+```
+
+Both compile, both look identical at a glance, and only one is safe. **Reach for `FromSqlRaw` only for
+a statement containing no user-supplied value at all**, and say so in a comment when you do. A table or
+column name can never come from input; there is nothing in this application that needs a dynamic
+identifier, so there is nothing to quote and no reason for the raw overload.
+
+### A string converter does not validate the value
+
+`JsonStringEnumConverter` accepts enum **names** — and, by default, still accepts **numbers**. So
+`{"type": 99}` binds to `(IssueType)99` with no error. That is harmless until EF writes it: enum
+columns here are `HasConversion<string>()`, so the literal string `"99"` persists as an issue type and
+every later read produces a value no `switch` handles. **`Enum.IsDefined` at the boundary**, returning
+`400`.
+
+The same shape applies to any converted or bounded column: the type system stops checking at the edge
+of the conversion.
+
+### Bad input gets a 400, not a 500
+
+Bound at the boundary what the column bounds in the database, or Postgres raises the error instead and
+the caller gets a `500` for what was plainly a bad request:
+
+| Bound to match | Because |
+|---|---|
+| A `HasMaxLength(n)` string — `Issue.Title` is `varchar(256)` | `22001 string_data_right_truncation` is a `500`; a length check is a `400` |
+| A key echoed back in an error message — `Issue.Key` and `Project.Key` are `varchar(20)` | An unbounded key reaches no column but is reflected into a `404` detail, so the bound caps the response too |
+| A numeric field with a meaningful range — `StoryPoints` is never negative | It violates no column constraint, so nothing downstream rejects it and it persists happily |
+
+**Every boundary rejection in this application answers `400`**, including the range case above.
+`422` is listed in the status-code contract and has no producer, deliberately — see
+[architecture.md](architecture.md) § Contracts. Do not reach for it to express "well-formed but
+wrong": that split would give the same class of bad request two shapes with nothing consuming the
+difference.
+
+**Leaving a field unbounded is allowed, but it has to be a decision.** `Issue.Description` maps to
+`text` on purpose, and Kestrel's 30 MB request-body cap is the only ceiling it gets — the right answer
+for a local POC. Inventing a per-field number to look careful is worse than the honest absence of one.
+
+### Never log a secret
+
+Owned by § Logging above and not restated here, so the two cannot drift.
+
 ## Naming and style
 
 | Thing | Convention |

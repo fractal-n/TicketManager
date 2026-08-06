@@ -47,10 +47,18 @@ Read `CLAUDE.md`, `docs/coding-standards.md`, and `docs/architecture.md` before 
 - Copy-paste errors between near-identical test cases — a duplicated setup with an un-updated expectation is easy to miss and common.
 - Missing edge cases the change implies, especially the illegal-transition and unauthenticated paths.
 
-**Correctness and security**
+**Security** — `CLAUDE.md` hard rule 10 and `docs/coding-standards.md` § Security. Read that section before this review. Injection, over-posting and forged-identity findings are **Blockers** once substantiated; a missing input bound that turns bad input into a `500` is a Should fix.
 
-- `ReporterId` / `ActorId` read from `ClaimsPrincipal`, never from a request body.
-- Every paged query has a deterministic sort with a unique tiebreaker. Paging without one silently duplicates and skips rows, and no mock will catch it.
+- `ReporterId` / `ActorId` read from `ClaimsPrincipal`, **never** from a request body. Reasoning: `architecture.md` § Auth.
+- **A request DTO accepting a field the server owns** — `ReporterId`, `ActorId`, `Key`, `Id`, `CreatedAt`, or **`Status` on an update contract**, which would route around the transition table entirely. The DTO is an allow-list, so review what it *accepts*, not only what the handler does with it. `System.Text.Json` discards unknown properties silently, so there is no failing test to point at — the contract is the control.
+- **`FromSqlRaw`, on sight.** Then read its argument: if any part came from a request, that is injection rather than a style preference. `FromSql` with an interpolated string is the correct form — that overload takes a `FormattableString` and parameterises. The two differ by three characters in the method name and are identical in shape at the call site, so read the name.
+- **An enum or a bounded string reaching EF unvalidated.** `JsonStringEnumConverter` still accepts numbers by default, so an out-of-range int lands as a garbage string in a `HasConversion<string>()` column. A string past its `HasMaxLength` is a Postgres `500` where `400` was the honest answer.
+- **An authorisation finding that is not one.** Any authenticated user may mutate any issue, by design — do **not** report a missing per-issue ownership check. Do report a *partial* one: an ownership check on some endpoints and not others is worse than none, because it reads as a boundary that does not exist. → `architecture.md` § What authorisation actually enforces.
+- Secrets in log lines are covered under **Logging** above and not repeated here.
+
+**Correctness**
+
+- Every paged or sorted query has a deterministic sort with a unique tiebreaker. Paging without one silently duplicates and skips rows, and no mock will catch it.
 - Issue-key generation increments the project sequence inside the same transaction as the insert.
 - Every error response carries the `TraceId`.
 - No `Rank` field or ordering-by-position logic — ordering is `CreatedAt`, `Id` by design.

@@ -69,6 +69,8 @@ If `verify.ps1` fails on a query, the diagnostic is `Logging__EfSql=true` — se
 
 | Mistake | Why it bites |
 |---|---|
+| A request DTO accepting a field the server owns | `ReporterId`, `Key`, `Id`, `CreatedAt`, or `Status` on an update contract. The DTO is an allow-list, and a `Status` field on a PATCH routes around the transition table. Unknown properties are discarded silently, so nothing fails to tell you → `CLAUDE.md` rule 10 |
+| `FromSqlRaw` with an interpolated value | Concatenation, not parameterisation. `FromSql` takes a `FormattableString` and binds it; the names differ by three characters and the call sites look identical → [coding-standards.md](../../../docs/coding-standards.md) § Security |
 | Business logic in the endpoint | Untestable without booting a host; invisible to domain tests |
 | Repository returning `IQueryable` | Leaks EF into Application and defers translation failures to the endpoint |
 | Reaching for `Rank` or a position field | There is none, deliberately — ordering is `CreatedAt`, `Id`. See `architecture.md` § Ordering |

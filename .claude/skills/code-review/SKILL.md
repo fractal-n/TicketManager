@@ -26,6 +26,8 @@ Look for:
 - [ ] Comments that no longer describe the code, or that never earned their place
 - [ ] Claims carried over from a sub-agent's report that you have not verified yourself
 - [ ] Secrets or PII in a log line; an identifier trusted from a request body
+- [ ] **A request DTO accepting a field the server owns** — `ReporterId`, `Key`, `Id`, `CreatedAt`, or `Status` on an update contract. Read the contract, not just the handler: unknown JSON properties are discarded silently, so an over-posted field leaves no trace to notice
+- [ ] **`FromSqlRaw`** — and, if present, where its argument came from → `CLAUDE.md` rule 10
 - [ ] A paged query with no unique tiebreaker
 - [ ] An exception that can be logged twice on one path
 
