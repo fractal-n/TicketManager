@@ -31,10 +31,7 @@ builder.Services.AddSerilog(Log.Logger);
 Log.Information(
     "Configuration loaded: environment {Environment}, files {ConfigurationFiles}",
     builder.Environment.EnvironmentName,
-    builder
-        .Configuration.Sources.OfType<JsonConfigurationSource>()
-        .Select(source => source.Path)
-        .ToArray()
+    ConfigurationFilesRead(builder)
 );
 
 // One flag takes the DbContext, the three health checks and the startup sequence together. The
@@ -110,3 +107,24 @@ await app.WaitForShutdownAsync();
 await Log.CloseAndFlushAsync();
 
 return 0;
+
+// Only the files that are actually on disk. A JSON source is registered whether or not its file
+// exists - CreateBuilder adds two named after the assembly that this project has never had - and
+// naming a source that was never read sends the reader hunting for a file that does not exist. The
+// question this stage answers is "did it pick up appsettings.Development.json", so it lists what was
+// read rather than what was offered.
+static string[] ConfigurationFilesRead(WebApplicationBuilder builder)
+{
+    var contentRoot = builder.Environment.ContentRootPath;
+
+    return builder
+        .Configuration.Sources.OfType<JsonConfigurationSource>()
+        .Where(source => source.Path is not null)
+        .Where(source =>
+            source.FileProvider is { } provider
+                ? provider.GetFileInfo(source.Path!).Exists
+                : File.Exists(Path.Combine(contentRoot, source.Path!))
+        )
+        .Select(source => source.Path!)
+        .ToArray();
+}
