@@ -381,11 +381,8 @@ already says is how the two drift apart.
   only way it can be: the dashboard is a browser UI with no query API, so an agent can prove the
   export is wired and never that a span appeared. Note retired — but the asymmetry is permanent, so
   any future claim about the dashboard needs a human to make it.
-- **The dashboard should no longer be sparse, but only a human can confirm it.** TM-006 took
-  `scripts/verify.ps1` to 59 table probes plus five multi-request checks, well past TM-005's 35, so the
-  condition that kept it empty is long gone. Whether spans now render is a browser observation, and the
-  permanent asymmetry above applies: an agent proves the export is wired and never that a span
-  appeared. One look at <http://localhost:18888> after a `verify.ps1` run closes this.
+- **The dashboard renders traces.** Confirmed by eye at the close of TM-007, after a `verify.ps1` run
+  — the only way it can be, per the permanent asymmetry above. Note retired.
 - **All seven script contracts are now proven.** Exit codes were measured directly rather than
   through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes every
   reading look like 0. `migrate.ps1` is exercised on all three verbs; `format.ps1 -Check` was caught
@@ -398,18 +395,19 @@ already says is how the two drift apart.
   remaining rule is about *how* the body is written — go through `IProblemDetailsService`, never
   `TypedResults.Problem`, or `CustomizeProblemDetails` never runs and the `traceId` silently vanishes.
   That is a coding standard now, not a status note.
-- **The dev bearer token reaches the `Listening` line.** Confirmed in TM-004. **Scalar
-  pre-populating it is not confirmed** — `/scalar` answers `200` and the OpenAPI document carries the
-  `Bearer` scheme, but whether the field is actually filled is a browser observation, and the same
-  asymmetry as the dashboard applies: an agent can prove the wiring and never the rendering. Needs a
-  human eye.
-- **Whether Scalar *renders* TM-007's prose is unconfirmed, for that same reason.** The document
-  provably carries a `summary` and a `description` on all twelve operations and a description on all
-  ten query parameters — asserted by test and by probe — but an agent cannot see the page. One look at
-  <http://localhost:8080/scalar> closes it: `GET /api/v1/issues` should show a one-line label with a
-  body beneath it rather than one enormous heading, and the `PATCH` body should render four optional
-  typed fields rather than four required blobs. Worth doing in the same sitting as the dashboard and
-  the pre-populated token, since all three are the same one-browser-visit debt.
+- **The dev bearer token reaches the `Listening` line, and Scalar pre-populates it.** The first was
+  confirmed in TM-004, the second by eye at the close of TM-007 — the API browser is authenticated on
+  open. Note retired.
+- **Scalar renders TM-007's prose as intended.** Confirmed by eye at its close: a one-line label above
+  a body rather than one enormous heading, the `PATCH` body as four optional typed fields rather than
+  four required blobs, and the search parameters as `q`/`type`/`status`. `OpenApiDocumentTests` and
+  `verify.ps1` hold the document's *content*; this was the rendering half, which no agent can see.
+  Note retired.
+
+  **All three of this file's standing browser debts closed in one sitting**, which is the lesson worth
+  keeping: they accumulate because each one is individually too small to justify asking, and they clear
+  in two minutes together. A unit that leaves one behind should say so here rather than assume the next
+  session will notice.
 - **`/openapi/v1.json` serves indented JSON**, alone among the endpoints here — every API response is
   compact. A `verify.ps1` needle written in the usual `'"key":"TM-11"'` form matches nothing against
   it and the probe passes anyway, because the status code is still `200`. Cost a false red in TM-007
