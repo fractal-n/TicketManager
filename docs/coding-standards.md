@@ -347,6 +347,7 @@ Four files with distinct jobs, the two tools pinned so versions cannot drift bet
 | `.editorconfig` | Naming conventions and analyzer severities, plus `indent_size`, `indent_style`, `end_of_line` and `max_line_length` — CSharpier reads those four, which is why there is no `.csharpierrc` to drift against them | repo root |
 | **CSharpier** | C# layout, **and MSBuild XML** — it formats `.csproj` and `.props` too | `.config/dotnet-tools.json` |
 | **Prettier** | HTML, CSS, JSON, and later JS/TSX layout. **Not markdown**: `docs/` is hand-wrapped prose, and reflowing its tables would put formatting noise into every commit that changes a sentence. Enforced by `*.md` in `.prettierignore` | `package.json` |
+| `.npmrc` | Pins the public npm registry for this directory. Without it `npm install` bakes whatever mirror the machine uses into every `resolved` URL in `package-lock.json`, which is the URL a clone actually fetches from — so a private mirror both names an internal host in a public repo and breaks `npm ci` for anyone outside it | repo root |
 
 `dotnet format` ships with the SDK but is a style *fixer*, not a reformatter — it will not reflow argument lists, so layout stays negotiable. Opinionated formatters remove the argument entirely, and using the same philosophy on both sides of the stack means the format hook applies one thing consistently.
 
