@@ -1,0 +1,190 @@
+# Architecture
+
+## Purpose and non-goals
+
+TicketManager is a proof of concept. The application demonstrates a self-contained AI-assisted development workflow; it is not aiming at production readiness.
+
+**Deliberately out of scope** — documented so no future session treats these as gaps:
+
+AI features inside the application · MCP server dependencies of any kind · multi-tenancy, organisations, permission schemes · sprints, versions, releases · attachments, email, notifications, real-time collaboration · rate limiting, secret rotation, HA, backups.
+
+## Layers
+
+```
+src/
+  TicketManager.Domain/           no dependencies
+  TicketManager.Application/      → Domain
+  TicketManager.Infrastructure/   → Application, Domain
+  TicketManager.WebApi/           → all
+```
+
+| Layer | Owns | Never contains |
+|---|---|---|
+| **Domain** | Entities, value objects, enums, invariants, the workflow transition table | EF attributes, `Task`, `ILogger`, DI, anything I/O |
+| **Application** | Use-case services per feature, DTOs, validators, repository *interfaces* | EF types, `DbContext`, HTTP concerns |
+| **Infrastructure** | `AppDbContext`, EF configurations, migrations, repository implementations, JWT issuance, Serilog/OTel wiring, seeding | Business rules |
+| **WebApi** | Endpoint groups, DI composition, middleware, `ProblemDetails` mapping, OpenAPI | Business rules, direct EF access |
+
+Dependency direction is enforced by project references alone — there is no architecture-test package. Inside each layer, organise by **feature folder**: `Issues/`, `Boards/`, `Comments/`, `Labels/`, `Users/`, `Auth/`.
+
+The Domain layer having no `ILogger` and no `Task` is not incidental. It is what makes the interesting rules — status transitions, hierarchy, key generation — unit-testable with zero setup and zero mocking.
+
+## Why this shape
+
+Two choices here run against common modern defaults. Both were argued and settled; this section exists so they are not silently reversed.
+
+### Layered rather than vertical slices
+
+Vertical Slice Architecture is a legitimate, well-adopted .NET pattern, and the criticism that it is somehow non-standard would be unfair. It was rejected here for a specific reason: slices deliberately flatten architecture into feature folders, and **this project wants the architecture itself to be legible and diagrammable**, since demonstrating structure is part of the point. Enterprise .NET convention is also layered/Clean, which makes the shape immediately readable to the intended audience.
+
+The cost is accepted knowingly: a change often touches four projects instead of one. Feature-foldering *inside* each layer keeps the files small and the navigation short.
+
+### No MediatR
+
+MediatR moved to commercial licensing at v13, and adopting it means importing pipeline behaviours, notifications, and stream handlers to obtain what a constructor-injected `IssueService` already provides. It also adds an indirection hop when tracing a request from endpoint to database.
+
+The replacement is nothing: an endpoint takes `IssueService` in its handler signature, and the service takes repository interfaces. If a genuine cross-cutting concern appears later, ASP.NET middleware or a decorator covers it without a mediator.
+
+## Domain model
+
+| Entity | Fields |
+|---|---|
+| `User` | `Id`, `Email`, `DisplayName`, `PasswordHash`, `IsActive` |
+| `Project` | `Id`, `Key` (`TM`), `Name`, `IssueSequence` |
+| `Issue` | `Id`, `Key` (`TM-14`), `ProjectId`, `Type`, `Title`, `Description`, `Status`, `Priority`, `StoryPoints?`, `AssigneeId?`, `ReporterId`, `ParentId?`, `CreatedAt`, `UpdatedAt` |
+| `Comment` | `Id`, `IssueId`, `AuthorId`, `Body`, `CreatedAt`, `UpdatedAt?` |
+| `Activity` | `Id`, `IssueId`, `ActorId`, `Field`, `OldValue`, `NewValue`, `OccurredAt` — append-only |
+| `Label` | `Id`, `Name`, `Color` |
+| `IssueLabel` | `IssueId`, `LabelId` — plain join table, no Postgres arrays |
+
+### Issue keys
+
+`Project.IssueSequence` is the source of issue keys. **Key generation increments the sequence inside the same transaction as the issue insert.** This is the one place a naive implementation produces duplicate keys under concurrent creates — read the sequence, increment, and insert atomically, never read-then-write across two round trips.
+
+### Hierarchy
+
+```
+Epic → Story → (Task | Bug)
+```
+
+- An `Epic` never has a parent.
+- A `Story`'s parent, if present, must be an `Epic`.
+- A `Task` or `Bug`'s parent, if present, must be a `Story`.
+- All parents are optional. An orphan `Task` is valid.
+
+Enforced in `Domain`, not by database constraints, so the rule is unit-testable without I/O and the error message is domain-authored. Violations surface as `409 Conflict`.
+
+### Status workflow
+
+The transition table lives in `Domain/Issues/IssueWorkflow.cs` and is explicit. Anything not listed is rejected with `409 Conflict` and a message naming both states.
+
+```
+Backlog  ⇄  Todo  →  InProgress  ⇄  InReview  →  Done
+              ↑           │                        │
+              └───────────┘                        │
+              └──────────── reopen ────────────────┘
+```
+
+Allowed: `Backlog→Todo`, `Todo→Backlog`, `Todo→InProgress`, `InProgress→Todo`, `InProgress→InReview`, `InReview→InProgress`, `InReview→Done`, `Done→Todo`.
+
+Every transition writes an `Activity` row in the same transaction as the status change.
+
+### Ordering — there is no rank field, deliberately
+
+Board columns and the backlog order by **`CreatedAt`, with `Id` as tiebreaker**. There is no `Rank` field and no drag-to-reorder-within-a-column.
+
+This will look like a missing feature to anyone who knows Jira, so the reasoning is recorded here rather than left to be rediscovered:
+
+- **Manual within-column ordering is a Scrum backlog concept, not a Kanban one.** A sprint backlog is strictly ordered because the team pulls from the top. A Kanban column is a work-in-progress bucket, where "which of these three In Progress items is *most* in progress" is not a meaningful question. This board is Kanban.
+- **A sparse-decimal rank carries a lot for what it delivers.** It brings midpoint arithmetic, a precision ceiling (~100 consecutive inserts in one spot before a `decimal` gap becomes unrepresentable), a renumbering escape hatch, an EF column-mapping constraint (any declared scale slashes that ceiling), and an atomicity problem — a cross-column drag changes status *and* position, so it needs both in one transaction or it shows a visible wrong intermediate state.
+- **Dropping it removes all of that**, and a cross-column drag reduces to a plain status transition.
+- **`CreatedAt`, not `UpdatedAt`.** Sorting by `UpdatedAt` teleports a card to the top of its column on any edit — a comment, a title fix — which reads as a bug.
+
+Priority is expressed through the `Priority` field, not position. If manual prioritisation is ever genuinely needed, the upgrade path is **LexoRank** — base-36 strings whose midpoint is computed lexicographically and which grow in length rather than exhausting precision, which is what Jira actually uses. Do not reintroduce decimal ranking.
+
+## API surface
+
+Prefix `/api/v1` as a plain path segment — no versioning package. OpenAPI comes from the built-in `Microsoft.AspNetCore.OpenApi` and is browsed with Scalar.
+
+```
+POST   /api/v1/auth/login                     seeded credentials → JWT
+GET    /api/v1/auth/dev-token   ?email=       Development only; no credentials needed
+GET    /api/v1/users            GET /api/v1/projects        GET /api/v1/labels
+
+GET    /api/v1/issues        ?q= &type= &status= &assigneeId= &epicId=
+                             &label= &priority= &sort= &page= &pageSize=
+POST   /api/v1/issues
+GET    /api/v1/issues/{key}
+PATCH  /api/v1/issues/{key}
+POST   /api/v1/issues/{key}/transition        { toStatus }
+POST   /api/v1/issues/{key}/assign            { assigneeId }
+
+GET    /api/v1/issues/{key}/comments          POST /api/v1/issues/{key}/comments
+PATCH  /api/v1/comments/{id}                  DELETE /api/v1/comments/{id}
+GET    /api/v1/issues/{key}/activity
+
+GET    /api/v1/boards/{projectKey}            columns, each ordered by CreatedAt
+
+GET    /health          readiness, with per-check detail
+GET    /alive           liveness only
+```
+
+### Contracts
+
+- Errors are RFC 9457 `ProblemDetails` everywhere, including validation failures, and **every error response carries the `TraceId`** so a failing request names the log line that explains it.
+- `400` validation · `401` unauthenticated · `403` unauthorised · `404` missing · `409` workflow or hierarchy violation · `422` semantically invalid payload.
+- List responses are enveloped: `{ items, page, pageSize, totalCount }`.
+- `PATCH` accepts partial bodies. Absent properties are untouched; an explicit `null` clears a nullable field.
+- Every mutation writes one or more `Activity` rows in the same transaction as the change.
+
+### Paging must have a deterministic sort
+
+`OrderBy(x => x.Priority).Skip(20).Take(20)` over a non-unique key silently returns duplicated and missing rows across pages. **Every paged query appends a unique tiebreaker** (`.ThenBy(x => x.Id)`). This class of bug is invisible to a Moq'd repository returning a `List<>`, which is exactly why the rule is written down rather than left to be discovered.
+
+## Auth
+
+Own-issued JWT, HS256 symmetric. The API is its own issuer, so there is no key distribution problem and no OIDC discovery to configure — asymmetric RSA/JWKS would be pure ceremony here.
+
+- Seeded users with hashed passwords; `POST /auth/login` returns an access token. **No refresh tokens at any point.**
+- Authenticated by default. Anonymous: `/auth/login`, `/auth/dev-token`, `/health`, `/alive`.
+- `Issue.ReporterId` and `Activity.ActorId` are read from `ClaimsPrincipal`, **never from the request body**. Accept an actor id from a client and any caller can forge history; this single rule is what makes the audit trail worth having, and it is the main thing real JWT buys over a trusted header.
+
+### Token lifetime, and why refresh tokens are absent
+
+One local developer, no real data, no external consumers. Re-authenticating is pure friction, so it is designed out:
+
+| Mechanism | Behaviour |
+|---|---|
+| **Lifetime** | **30 days in Development**, 8 hours elsewhere. A 30-day token spans the whole POC — you will not meet an expiry in normal work. This is what makes refresh genuinely unnecessary rather than merely deferred. |
+| **`GET /auth/dev-token`** | Development only. Mints a token for the seeded admin with **no credentials**; `?email=` selects another seeded user to test assignment and permissions. Registered *inside* an `if (app.Environment.IsDevelopment())` block, so outside Development the route does not exist — it 404s rather than 403s. Absent beats forbidden: there is no code path to misconfigure. |
+| **Startup log** | A ready-to-paste bearer token is logged on boot. |
+| **`scripts/token.ps1`** | Fetches a fresh token and copies it to the clipboard. |
+| **Scalar** | Pre-populates the bearer token, so the API browser is authenticated on open. |
+
+**The Development signing key is committed** in `appsettings.Development.json`, labelled in-file as local-only. This is a deliberate trade against habit: without it a fresh clone cannot boot until someone generates a key, which breaks the self-containment that is this project's entire purpose. It signs tokens for a throwaway local database of seeded fake users — there is nothing behind it. Any non-Development environment reads its key from configuration `.gitignore` already excludes, and [ops-runbook.md](ops-runbook.md) states plainly that this key must never be reused anywhere real.
+
+## Runtime topology
+
+```
+docker compose
+├── db          postgres:17, volume-backed, 5432
+├── api         built from Dockerfile, depends_on db healthy, restart: "no"
+└── dashboard   mcr.microsoft.com/dotnet/aspire-dashboard, receives OTLP from api
+```
+
+Docker builds and hosts. **It never runs tests** — see [testing-guide.md](testing-guide.md).
+
+The Aspire dashboard runs as a **standalone container**, not via an Aspire AppHost project. An AppHost would run the API as a local host process, contradicting "Docker builds and hosts the app"; the standalone image is the same dashboard, consumes OTLP from the containerised API, and adds no project to the solution.
+
+`restart: "no"` on `api` is deliberate: an auto-restarting container interleaves every failed boot attempt in the log stream, turning one diagnosable crash into an unreadable loop.
+
+## Deliberately unimplemented
+
+**Comments** and **Labels** are specified above and ship as no code. They are the live-demo slice — two additive slices, chosen because neither is cross-cutting:
+
+- **Comments** — entity, repository, service, four endpoints, tests, and an issue-detail UI panel. One clean pass through all four layers.
+- **Labels** — a join table, so it forces a real EF migration, plus a query filter change and a chip UI.
+
+`Activity` history looks like an equally good candidate and is not: every mutation writes to it, so deferring it would mean retrofitting eight endpoints live.
+
+Do not implement either without being asked.

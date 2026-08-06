@@ -1,0 +1,69 @@
+# Mockups
+
+Static HTML and one stylesheet. **No build step, no framework, no JavaScript.** Open a file in a
+browser directly.
+
+These exist so the API is designed against a concrete UI instead of an imagined one. Every screen
+names the endpoint it consumes, which turns the API surface into something reviewable before any
+code is written.
+
+**There is no React app, deliberately.** The backend is the subject of this POC; a UI build would
+add a toolchain, a dependency tree, and a second test tier without teaching anything the mockups
+don't. When a React app does land, these files are the visual and token reference — not a component
+library to port.
+
+## Screens
+
+| File | Screen | Endpoints |
+|---|---|---|
+| [board.html](board.html) | 5-column Kanban board | `GET /api/v1/boards/{projectKey}` |
+| [backlog.html](backlog.html) | Filterable, paged issue table | `GET /api/v1/issues?q=&type=&status=&assigneeId=&epicId=&label=&priority=&sort=&page=&pageSize=` |
+| [issue-detail.html](issue-detail.html) | Single issue, fields, children, activity | `GET /api/v1/issues/{key}`, `GET /api/v1/issues/{key}/activity`, `POST .../transition`, `POST .../assign` |
+| [login.html](login.html) | Sign in | `POST /api/v1/auth/login`, `GET /api/v1/auth/dev-token` |
+
+Cross-links between the pages work, so the set is clickable end to end.
+
+## What the mockups deliberately show
+
+**Only cross-column drag — no reordering inside a column.** Columns order by `CreatedAt` with `Id`
+as tiebreaker; there is no rank field. A drag between columns is a plain status transition, nothing
+more. Both the board and backlog headers say so on the page, because a reviewer who knows Jira will
+otherwise read it as a missing feature. Reasoning:
+[architecture.md](../docs/architecture.md#ordering--there-is-no-rank-field-deliberately).
+
+**Only valid transitions are offered.** `issue-detail.html` shows two buttons from `In Progress` —
+`In Review` and `To Do` — because those are the only transitions the workflow table allows. The UI
+mirrors the domain rather than offering all five statuses and letting the API reject four.
+
+**Unimplemented features are drawn, not omitted.** Comments and Labels are fully specified and
+deliberately unbuilt — they are the live-demo slice. They appear in `issue-detail.html` inside
+hatched `.pending` panels, each naming its endpoints. Showing them keeps the mockup honest about
+scope; omitting them would make the gap look like an oversight instead of a decision. **Do not
+implement them without being asked.**
+
+## Design tokens
+
+All tokens are CSS custom properties in the `:root` block of [styles.css](styles.css) — one source
+for the eventual React implementation. Groups: surfaces, text, accent, issue types, statuses,
+priorities, fonts, radii, shadows.
+
+The accent is **deep teal `#146b7a`**, not blue or purple. Jira is blue and Linear is purple;
+looking like neither makes screenshots unambiguous about which tool is on screen.
+
+Type, status, and priority each get their own token family and their own badge shape — a coloured
+square for type, a filled pill for status, plain coloured text for priority. Three visual channels
+means a card is scannable without reading it.
+
+## Data in the mockups
+
+Issue keys, titles, and dates are illustrative and hand-written; the identities (`Hien Nguyen`,
+`Bob Chen`, `hien@ticketmanager.local`) stand in for whatever the seeder ends up creating. Nothing
+here is a contract — the endpoint names in the table above are.
+
+## Conventions
+
+- Every page opens with a `.mock-banner` naming its endpoints. Keep it. It is what stops a static
+  file being mistaken for a working screen.
+- Prettier formats these files: `scripts/format.ps1`.
+- Semantic HTML with `aria-label` on unlabelled controls, so the markup carries accessibility intent
+  forward into the React version.

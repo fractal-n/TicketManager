@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Backlog — TicketManager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="mock-banner">
+      Static mockup — no backend. Maps to
+      <code>GET /api/v1/issues?type=&amp;status=&amp;assigneeId=&amp;epicId=&amp;page=</code>.
+    </div>
+
+    <div class="app">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">TM</span> TicketManager</div>
+        <div class="topbar-search">
+          <input type="search" placeholder="Search issues…" value="" />
+        </div>
+        <div class="topbar-spacer"></div>
+        <button class="btn btn-primary">Create</button>
+        <span class="avatar" title="Hien Nguyen (admin)">HN</span>
+      </header>
+
+      <nav class="sidebar">
+        <div class="sidebar-project">
+          <span class="brand-mark">TM</span>
+          <div>
+            <strong>TicketManager</strong>
+            <span>Kanban project</span>
+          </div>
+        </div>
+
+        <div class="sidebar-heading">Planning</div>
+        <a class="nav-item" href="backlog.html" aria-current="page">Backlog</a>
+        <a class="nav-item" href="board.html">Board</a>
+
+        <div class="sidebar-heading">Views</div>
+        <a class="nav-item" href="backlog.html">All issues</a>
+        <a class="nav-item" href="backlog.html">Assigned to me</a>
+        <a class="nav-item" href="backlog.html">Epics</a>
+      </nav>
+
+      <main class="main">
+        <div class="page-header">
+          <div>
+            <h1>Backlog</h1>
+            <p>
+              Ordered by creation date. Importance is expressed through Priority rather than
+              position — there is no manual ranking.
+            </p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <select aria-label="Filter by status">
+            <option>All statuses</option>
+            <option>Backlog</option>
+            <option>To Do</option>
+            <option>In Progress</option>
+            <option>In Review</option>
+            <option>Done</option>
+          </select>
+          <select aria-label="Filter by type">
+            <option>All types</option>
+            <option>Epic</option>
+            <option>Story</option>
+            <option>Task</option>
+            <option>Bug</option>
+          </select>
+          <select aria-label="Filter by assignee">
+            <option>All assignees</option>
+            <option>Hien Nguyen</option>
+            <option>Bob Chen</option>
+            <option>Unassigned</option>
+          </select>
+          <select aria-label="Filter by priority">
+            <option>All priorities</option>
+            <option>Critical</option>
+            <option>High</option>
+            <option>Medium</option>
+            <option>Low</option>
+          </select>
+          <select aria-label="Sort by">
+            <option>Newest first</option>
+            <option>Oldest first</option>
+            <option>Priority</option>
+          </select>
+          <button class="btn btn-subtle">Clear filters</button>
+        </div>
+
+        <div class="panel">
+          <table class="list">
+            <thead>
+              <tr>
+                <th style="width: 96px">Type</th>
+                <th style="width: 76px">Key</th>
+                <th>Summary</th>
+                <th style="width: 118px">Status</th>
+                <th style="width: 86px">Priority</th>
+                <th style="width: 54px">Pts</th>
+                <th style="width: 130px">Assignee</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="epic-row">
+                <td><span class="type type-epic">Epic</span></td>
+                <td><span class="key">TM-1</span></td>
+                <td class="cell-title">Issue management</td>
+                <td><span class="status status-progress">In Progress</span></td>
+                <td><span class="prio prio-high">High</span></td>
+                <td></td>
+                <td>
+                  <span class="avatar" title="Hien Nguyen">HN</span>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="type type-story">Story</span></td>
+                <td><span class="key">TM-7</span></td>
+                <td class="cell-title">Enforce the status transition table in the domain</td>
+                <td><span class="status status-progress">In Progress</span></td>
+                <td><span class="prio prio-high">High</span></td>
+                <td><span class="points">5</span></td>
+                <td><span class="avatar" title="Hien Nguyen">HN</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-task">Task</span></td>
+                <td><span class="key">TM-9</span></td>
+                <td class="cell-title">Seed users and a demo project at startup</td>
+                <td><span class="status status-todo">To Do</span></td>
+                <td><span class="prio prio-medium">Medium</span></td>
+                <td><span class="points">3</span></td>
+                <td><span class="avatar" title="Bob Chen">BC</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-task">Task</span></td>
+                <td><span class="key">TM-10</span></td>
+                <td class="cell-title">ProblemDetails carries TraceId on every error</td>
+                <td><span class="status status-review">In Review</span></td>
+                <td><span class="prio prio-medium">Medium</span></td>
+                <td><span class="points">1</span></td>
+                <td><span class="avatar" title="Hien Nguyen">HN</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-bug">Bug</span></td>
+                <td><span class="key">TM-11</span></td>
+                <td class="cell-title">
+                  Paged issue search returns duplicate rows on page 2
+                </td>
+                <td><span class="status status-todo">To Do</span></td>
+                <td><span class="prio prio-critical">Critical</span></td>
+                <td><span class="points">2</span></td>
+                <td><span class="avatar" title="Hien Nguyen">HN</span></td>
+              </tr>
+
+              <tr class="epic-row">
+                <td><span class="type type-epic">Epic</span></td>
+                <td><span class="key">TM-2</span></td>
+                <td class="cell-title">Observability</td>
+                <td><span class="status status-progress">In Progress</span></td>
+                <td><span class="prio prio-medium">Medium</span></td>
+                <td></td>
+                <td><span class="avatar" title="Bob Chen">BC</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-task">Task</span></td>
+                <td><span class="key">TM-12</span></td>
+                <td class="cell-title">Structured startup logging with named migrations</td>
+                <td><span class="status status-progress">In Progress</span></td>
+                <td><span class="prio prio-medium">Medium</span></td>
+                <td><span class="points">2</span></td>
+                <td><span class="avatar" title="Bob Chen">BC</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-story">Story</span></td>
+                <td><span class="key">TM-14</span></td>
+                <td class="cell-title">Add label filtering to issue search</td>
+                <td><span class="status status-backlog">Backlog</span></td>
+                <td><span class="prio prio-medium">Medium</span></td>
+                <td><span class="points">3</span></td>
+                <td><span class="avatar avatar-empty" title="Unassigned">—</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-story">Story</span></td>
+                <td><span class="key">TM-15</span></td>
+                <td class="cell-title">Comment threads on issue detail</td>
+                <td><span class="status status-backlog">Backlog</span></td>
+                <td><span class="prio prio-low">Low</span></td>
+                <td><span class="points">5</span></td>
+                <td><span class="avatar avatar-empty" title="Unassigned">—</span></td>
+              </tr>
+              <tr>
+                <td><span class="type type-task">Task</span></td>
+                <td><span class="key">TM-16</span></td>
+                <td class="cell-title">Board column WIP limits</td>
+                <td><span class="status status-backlog">Backlog</span></td>
+                <td><span class="prio prio-low">Low</span></td>
+                <td></td>
+                <td><span class="avatar avatar-empty" title="Unassigned">—</span></td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="pager">
+            <span>Showing 1–10 of 16</span>
+            <span class="spacer"></span>
+            <button class="btn" disabled>Previous</button>
+            <button class="btn">Next</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

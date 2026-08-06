@@ -1,0 +1,52 @@
+# RPIV working papers — scratch for the active unit of work, never durable context.
+# Anything worth keeping must be folded into docs/ or CLAUDE.md before the unit closes.
+# Contents ignored, not the directory: README.md is the folder's committed contract, and
+# a fresh clone needs the folder to exist. `ai_docs/` with a trailing slash would stop git
+# descending at all, which silently defeats the negation below.
+ai_docs/*
+!ai_docs/README.md
+
+# .NET
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+artifacts/
+TestResults/
+*.trx
+*.coverage
+coverage*.json
+coverage*.xml
+
+# Node / UI
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Rolling log files — the agent's grep target and the source of validation
+# evidence, but never durable content.
+logs/
+
+# Local config and secrets
+# NOTE: appsettings.Development.json IS committed, including its JWT signing key.
+# Deliberate — see docs/architecture.md, "Auth". It signs tokens for a throwaway local
+# database of seeded fake users, and without it a fresh clone cannot boot the API.
+*.local.json
+.env
+.env.*
+!.env.example
+
+# IDE
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

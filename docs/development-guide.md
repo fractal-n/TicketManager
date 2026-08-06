@@ -1,0 +1,153 @@
+# Development Guide
+
+Setup, running, migrations, and what each script guarantees. For coding rules see [coding-standards.md](coding-standards.md); for diagnosing a broken run see [ops-runbook.md](ops-runbook.md).
+
+## Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| .NET SDK | 10.x | `dotnet --version` |
+| Docker Desktop | current | Hosts Postgres, the API, and the dashboard. **Never runs tests.** |
+| PowerShell | 5.1 or 7.x | Scripts are `.ps1` |
+| Node.js | 20+ | Prettier only, until React arrives |
+
+Nothing else. No package feed configuration, no secret provisioning, no environment variables to set. That is deliberate — a fresh clone must boot with one command, or the self-containment goal fails.
+
+```powershell
+dotnet tool restore     # CSharpier, pinned in .config/dotnet-tools.json
+npm install             # Prettier, pinned in package.json
+scripts/up.ps1
+```
+
+## Running
+
+`scripts/up.ps1` brings up three containers and waits for health:
+
+| Service | Port | Purpose |
+|---|---|---|
+| `db` | 5432 | postgres:17, volume-backed so data survives `down` |
+| `api` | 8080 | Built from `Dockerfile`. `restart: "no"` — see below |
+| `dashboard` | 18888 | Aspire dashboard, consumes OTLP from `api` |
+
+| Surface | URL |
+|---|---|
+| Scalar API browser | <http://localhost:8080/scalar> |
+| Health, per-check detail | <http://localhost:8080/health> |
+| Liveness | <http://localhost:8080/alive> |
+| Aspire dashboard | <http://localhost:18888> |
+
+**`restart: "no"` on `api` is intentional.** An auto-restarting container interleaves every failed boot attempt in one log stream, turning a single diagnosable crash into an unreadable loop. If the API exits, it stays exited and its logs stay readable.
+
+Migrations apply automatically at startup, and the seeder is idempotent — bringing the stack up on an existing volume does not duplicate data.
+
+### Authentication in development
+
+A bearer token is logged at startup and Scalar pre-populates it, so the API is browsable with no login step. Development tokens last **30 days**; you should never re-authenticate during normal work.
+
+```powershell
+scripts/token.ps1              # fresh token for the seeded admin → clipboard
+scripts/token.ps1 -Email bob@ticketmanager.local
+```
+
+`GET /api/v1/auth/dev-token` backs this and needs no credentials. It is registered inside an `IsDevelopment()` check, so outside Development the route does not exist at all.
+
+## Common commands
+
+```powershell
+scripts/up.ps1              # compose up, wait for health, print URLs and token
+scripts/down.ps1            # compose down (add -Volumes to drop the database)
+scripts/test.ps1            # full suite on the host — no Docker required
+scripts/verify.ps1          # smoke the running API; output feeds validation.md
+scripts/migrate.ps1         # add / apply / list migrations
+scripts/format.ps1          # CSharpier + Prettier across the repo
+scripts/token.ps1           # fresh dev bearer token → clipboard
+```
+
+Raw equivalents, when a script is in the way:
+
+```powershell
+dotnet build TicketManager.sln
+dotnet test --collect:"XPlat Code Coverage"
+docker compose up -d --build api          # rebuild just the API
+docker compose logs api --since 5m        # the primary diagnostic channel
+docker compose exec db psql -U postgres -d ticketmanager
+```
+
+## Script contracts
+
+Each script is a thin, predictable wrapper. Exit codes matter — hooks and the RPIV loop branch on them.
+
+| Script | Arguments | Exit 0 | Non-zero | Output |
+|---|---|---|---|---|
+| `up.ps1` | `-Rebuild` | all containers healthy | any container unhealthy after timeout | URLs, dev token, container status |
+| `down.ps1` | `-Volumes` | stack stopped | compose error | — |
+| `test.ps1` | `-Filter <expr>`, `-Coverage` | every test passed | any failure | test summary; coverage when asked |
+| `verify.ps1` | `-Paths <list>` | every probe returned its expected status | any probe failed, or API unreachable | one line per probe: method, path, status, elapsed — paste into `validation.md` |
+| `migrate.ps1` | `add <Name>` \| `apply` \| `list` | migration succeeded | EF error | migration names applied |
+| `format.ps1` | `-Check` | formatted, or already clean | `-Check` and files need changes | changed file list |
+| `token.ps1` | `-Email <addr>` | token minted and copied | API unreachable | the raw token |
+
+`verify.ps1` is the one to understand properly: it is the **only** thing that proves the Postgres queries work, because no test touches the database. Its output is pasted verbatim into `validation.md`. See [testing-guide.md](testing-guide.md) for why the suite is arranged that way.
+
+## Migrations
+
+```powershell
+scripts/migrate.ps1 add AddIssueLabels     # create a migration
+scripts/migrate.ps1 apply                  # apply to the running database
+scripts/migrate.ps1 list                   # what is applied
+```
+
+Rules:
+
+- **One migration per unit of work.** Do not accumulate several schema changes into one migration; a failure then tells you nothing about which change broke.
+- **Read the generated migration before applying it.** EF's guess at a rename is usually drop-and-create, which silently discards data.
+- **Never edit an applied migration.** Add a new one.
+- **Migrations are named descriptively** — `AddIssueLabels`, not `Migration2`. Startup logs each migration by name, and a name is only diagnostic if it says something.
+- Keep the schema plain relational. No `jsonb`, no arrays — a join table is clearer and keeps queries translatable.
+
+Resetting the database entirely is in [ops-runbook.md](ops-runbook.md).
+
+## Configuration
+
+| File | Committed | Contains |
+|---|---|---|
+| `appsettings.json` | yes | Defaults common to all environments |
+| `appsettings.Development.json` | **yes, including the JWT signing key** | Local connection string, 30-day token lifetime, dev signing key |
+| `*.local.json` | no — gitignored | Anything you need locally that others should not have |
+| compose environment | n/a | Overrides such as `Logging__EfSql=true` |
+
+The committed Development signing key is a deliberate decision, not an oversight — see [architecture.md](architecture.md#auth). Do not "fix" it by gitignoring the file; that breaks boot on every fresh clone. Any non-Development environment reads its key from configuration that is already excluded.
+
+Environment-variable overrides use the standard double-underscore form and take precedence over files, which is what makes them the right mechanism for a diagnostic toggle: they apply on `docker compose up -d api` with **no image rebuild**.
+
+```
+Logging__EfSql=true                    # log generated SQL — noisy, on demand only
+Jwt__AccessTokenLifetimeDays=30
+ConnectionStrings__Default=…
+```
+
+## Adding a feature
+
+The recurring shape, in dependency order. The `add-feature-slice` skill walks it; this is the reference.
+
+1. **Domain** — entity or invariant, plus unit tests for the rule. No I/O, no `Task`.
+2. **Application** — repository interface, service method, DTOs, validator, plus unit tests against a Moq'd repository.
+3. **Infrastructure** — EF configuration, repository implementation, migration if the schema changed.
+4. **WebApi** — endpoint in the feature's group, `ProblemDetails` mapping, endpoint tests.
+5. **Integration test** — only if this is a critical path. Happy path plus the one or two failure modes that matter.
+6. **Verify** — `scripts/test.ps1`, then `scripts/up.ps1` and `scripts/verify.ps1` against real Postgres.
+7. **Review — two passes, both required.** Read every changed file end to end yourself, *then* spawn `code-reviewer` on the diff. Never one as a substitute for the other; the second pass reliably catches things the first misses, because the author cannot see what they assumed. → [rpiv-workflow.md](rpiv-workflow.md)
+8. **Docs** — update the affected `docs/` pages in the same commit. Stale docs are a bug.
+
+Going in this order matters: it means every layer is tested before the layer above it exists, so a failure is always in the code you just wrote rather than somewhere below it.
+
+## Build and Docker
+
+```powershell
+docker compose build api          # multi-stage: SDK builds, runtime image ships
+docker compose up -d --build api  # rebuild and restart just the API
+```
+
+A `docker build` failure that `dotnet build` did not catch is almost always a missing file in `.dockerignore`, or a path that is case-insensitive on Windows and case-sensitive in the Linux container.
+
+**Docker builds and hosts. It does not run tests** — `scripts/test.ps1` runs on the host, in milliseconds, with no container involved.

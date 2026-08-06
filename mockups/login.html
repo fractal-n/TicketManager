@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign in — TicketManager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="mock-banner">
+      Static mockup — no backend. Maps to <code>POST /api/v1/auth/login</code>, with
+      <code>GET /api/v1/auth/dev-token</code> behind the shortcut link.
+    </div>
+
+    <main class="auth">
+      <div class="auth-card">
+        <div class="brand"><span class="brand-mark">TM</span> TicketManager</div>
+        <p class="auth-sub">Sign in to continue</p>
+
+        <div class="form-row">
+          <label for="email">Email</label>
+          <input id="email" type="email" value="hien@ticketmanager.local" autocomplete="username" />
+        </div>
+
+        <div class="form-row">
+          <label for="password">Password</label>
+          <input id="password" type="password" value="········" autocomplete="current-password" />
+        </div>
+
+        <button class="btn btn-primary" style="width: 100%; justify-content: center">Sign in</button>
+
+        <div class="auth-hint">
+          <strong>You will rarely see this screen.</strong> A Development token lasts 30 days, so
+          there is no expiry to run into and no refresh flow to build.
+          <code>scripts/token.ps1</code> mints one and copies it to the clipboard, the API logs a
+          ready-to-paste token at startup, and Scalar opens pre-authenticated.
+          <br /><br />
+          <a href="board.html">Use a dev token instead →</a>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>

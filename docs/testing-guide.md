@@ -1,0 +1,155 @@
+# Testing Guide
+
+## Tiers
+
+| Project | Covers | I/O |
+|---|---|---|
+| `TicketManager.Domain.Tests` | workflow transitions, hierarchy rules, issue-key generation | none |
+| `TicketManager.Application.Tests` | service logic against Moq'd repository interfaces | none |
+| `TicketManager.WebApi.Tests` | endpoint mapping, auth policy, request validation, `ProblemDetails` shape | none |
+| `TicketManager.WebApi.Integration.Tests` | **critical paths only** — `CustomWebApplicationFactory` with Moq'd repositories and real JWT issuance | none |
+
+The whole suite runs in-process on the host, Docker-free, in milliseconds. `scripts/test.ps1` needs nothing running.
+
+Stack: **xUnit + Shouldly + Moq**.
+
+## No database in any test
+
+This is the most consequential decision in the suite, and the one most likely to be reversed by someone who thinks it is an oversight. It is not.
+
+"Does the database connection work" is a **one-time property**. Retesting it on every run forever is waste. What is *not* one-time is EF Core's LINQ→SQL translation, which changes every time a new query is written:
+
+- EF throws `InvalidOperationException` at **runtime** when it cannot translate an expression. A Moq'd repository returning a `List<Issue>` never encounters this, so a new filter can pass every test and still 500 in the running app.
+- `OrderBy(x => x.Priority).Skip(20).Take(20)` over a non-unique sort key silently returns duplicated and missing rows across pages. LINQ-to-Objects against a mock happens to behave; Postgres makes no such promise.
+- Npgsql throws on a `DateTime` with `Kind = Unspecified` written to `timestamptz`.
+
+So the risk is real and it is **per-query**, not one-time. The reason it still does not justify database tests is that **the RPIV Validate phase already covers it**: every unit of work must produce evidence against the running stack, which means real Postgres, on exactly the paths that unit touched. It is mandatory, proportional to actual change, and needs no maintenance.
+
+**The trade being accepted:** a bad query surfaces when you run `scripts/verify.ps1` rather than when you run `dotnet test`. With a mandatory validate step, that is a good trade. Two rules make it safe:
+
+1. **Every paged query appends a unique tiebreaker** (`.ThenBy(x => x.Id)`). Non-deterministic paging is the one failure a mock actively conceals — it returns a `List<>` in a stable order and Postgres makes no such promise.
+2. **`scripts/verify.ps1` must exercise the queries a unit of work touched**, not just its writes. A create that returns `201` proves nothing about the search filter you also changed.
+
+Also rejected: **EF's InMemory provider**. It has no foreign-key enforcement, no transactions, and different LINQ translation, so tests that pass against it can fail in the app. Microsoft advises against it for exactly this. If a database tier is ever added, it uses real Postgres, never InMemory.
+
+## Integration test patterns
+
+Mirrors the house style. `CustomWebApplicationFactory<TProgram>` exposes `Mock<T>` properties and swaps them in via `ConfigureTestServices`:
+
+```csharp
+public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProgram>
+    where TProgram : class
+{
+    public Mock<IIssueRepository> IssueRepositoryMock { get; } = new();
+    public Mock<IUserRepository> UserRepositoryMock { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("IntegrationTest");
+        builder.ConfigureTestServices(services =>
+        {
+            RemoveService<IIssueRepository>(services);
+            services.AddSingleton(IssueRepositoryMock.Object);
+            // …
+        });
+    }
+
+    private static void RemoveService<TService>(IServiceCollection services)
+    {
+        foreach (var d in services.Where(d => d.ServiceType == typeof(TService)).ToList())
+            services.Remove(d);
+    }
+}
+```
+
+`IntegrationTestBase` exposes `AuthorizedClient` and `UnauthorizedClient`. Tokens are minted with the real issuer against the test signing key, so `[Authorize]`, policies, and `ClaimsPrincipal` are genuinely exercised rather than bypassed — which matters because `ReporterId` and `ActorId` are read from the principal.
+
+`appsettings.IntegrationTest.json` plus `ASPNETCORE_ENVIRONMENT=IntegrationTest` supplies configuration. `Program.cs` reads configuration before `WebApplicationFactory`'s hooks run, so the variable has to be set before the host is built — do it in a **static** constructor and never unset it. An instance constructor that sets it and a `Dispose` that clears it race under xUnit's parallel execution: one factory's teardown blanks the variable while another is still booting.
+
+**Each test gets its own factory**, constructed in `IntegrationTestBase`. xUnit builds the test class once per test method, so this is what makes the mocks per-test. A shared collection fixture leaks `Setup` calls between tests and produces failures that depend on execution order — the "no shared mutable state" rule below is not negotiable just because booting a host looks expensive. It is in-process with no database; the cost is milliseconds.
+
+Also remove hosted services in the factory. A background service that starts during a test run does work nobody asked for and produces confusing failures:
+
+```csharp
+private static void RemoveHostedService<T>(IServiceCollection services) where T : class, IHostedService
+{
+    foreach (var d in services.Where(d =>
+        d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(T)).ToList())
+        services.Remove(d);
+}
+```
+
+### "Critical paths only" is a real constraint
+
+Per endpoint: the happy path, plus the one or two failure modes that actually matter. Exhaustive endpoint coverage belongs in `WebApi.Tests`, which is cheaper and does not boot a host.
+
+For issues, the critical paths are: create, transition (legal *and* illegal), assign, search with filters, and the board query. Not every `PATCH` field permutation.
+
+## WireMock — documented, not referenced
+
+The house pattern uses WireMock.Net to stub outbound HTTP. **This application makes no outbound HTTP calls**, so the package is deliberately absent — adding it would boot a mock server that nothing dials.
+
+The recipe is recorded here for the day an outbound call appears. It is worth carrying over intact, especially the catch-all, which makes a missing stub name itself instead of failing cryptically:
+
+```csharp
+_mockServer = WireMockServer.Start();
+
+_mockServer
+    .Given(Request.Create().WithPath("/api/v2/things/123").UsingGet())
+    .RespondWith(Response.Create().WithStatusCode(200)
+        .WithBodyAsJson(new { id = "123", name = "Test" }));
+
+// Catch-all — surfaces unmocked calls as a 404 that names the missing stub,
+// instead of an opaque connection failure.
+_mockServer
+    .Given(Request.Create().WithPath("/*"))
+    .AtPriority(1000)
+    .RespondWith(Response.Create()
+        .WithTransformer(true)
+        .WithStatusCode(404)
+        .WithBody("No mock configured for: {{request.method}} {{request.path}}")
+        .WithHeader("X-Mock-Request-Path", "{{request.path}}"));
+```
+
+Inject the server's URL through configuration after start — it binds a random free port, so it cannot be known ahead of time.
+
+## Conventions
+
+**Naming:** `Method_Condition_ExpectedResult`.
+
+```csharp
+[Fact]
+public void Transition_FromDoneToInProgress_Throws() { … }
+
+[Fact]
+public async Task GetIssue_WhenMissing_Returns404() { … }
+```
+
+**Shouldly, not Assert** — `result.Status.ShouldBe(IssueStatus.InProgress)`. The failure message names the value.
+
+**Arrange / Act / Assert**, with blank lines between. Comment the sections only when a test is long enough that the boundaries are unclear.
+
+**One behaviour per test.** A test asserting five unrelated things reports one failure and hides four.
+
+**No shared mutable state between tests.** Build fixtures per test, or use a collection fixture for genuinely read-only setup.
+
+## What not to test
+
+Coverage is not the goal; catching real defects is. These waste effort and calcify the code:
+
+| Don't test | Because |
+|---|---|
+| Auto-properties and constructors | Testing the compiler |
+| EF configuration in isolation | Meaningless without a database; proven at Validate |
+| Framework behaviour | Model binding, routing, and JSON serialisation are Microsoft's tests |
+| Private methods | Test them through the public behaviour that uses them, or make them their own type |
+| Log message text | Brittle, and the message will change for good reasons |
+| Mock call counts, by default | `Verify` on every interaction couples the test to the implementation. Verify only when the *fact of the call* is the behaviour — e.g. an `Activity` row must be written |
+
+**Over-mocking is the failure mode to watch for.** A test that mocks four collaborators, asserts on three of them, and never exercises real logic tests the wiring, not the behaviour — and it passes when the behaviour breaks. If a test needs that much scaffolding, the unit under test is probably doing too much.
+
+## Coverage
+
+There is no enforced gate. This is a POC and a percentage is easy to game with tests that assert nothing.
+
+The bar instead: **every domain invariant has a test, and every critical path has an integration test.** If a rule from [architecture.md](architecture.md) — a status transition, a hierarchy constraint, issue-key generation — has no test naming it, that is the gap worth filling. `scripts/test.ps1 -Coverage` produces a report when you want to look.

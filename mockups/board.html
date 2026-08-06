@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Board — TicketManager</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="mock-banner">
+      Static mockup — no backend. Maps to <code>GET /api/v1/boards/TM</code>.
+    </div>
+
+    <div class="app">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">TM</span> TicketManager</div>
+        <div class="topbar-search">
+          <input type="search" placeholder="Search issues…" />
+        </div>
+        <div class="topbar-spacer"></div>
+        <button class="btn btn-primary">Create</button>
+        <span class="avatar" title="Hien Nguyen (admin)">HN</span>
+      </header>
+
+      <nav class="sidebar">
+        <div class="sidebar-project">
+          <span class="brand-mark">TM</span>
+          <div>
+            <strong>TicketManager</strong>
+            <span>Kanban project</span>
+          </div>
+        </div>
+
+        <div class="sidebar-heading">Planning</div>
+        <a class="nav-item" href="backlog.html">Backlog</a>
+        <a class="nav-item" href="board.html" aria-current="page">Board</a>
+
+        <div class="sidebar-heading">Views</div>
+        <a class="nav-item" href="backlog.html">All issues</a>
+        <a class="nav-item" href="backlog.html">Assigned to me</a>
+        <a class="nav-item" href="backlog.html">Epics</a>
+      </nav>
+
+      <main class="main">
+        <div class="page-header">
+          <div>
+            <h1>Board</h1>
+            <p>
+              Columns order by creation date. Dragging a card between columns changes its
+              status — there is no reordering within a column.
+            </p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <select aria-label="Filter by assignee">
+            <option>All assignees</option>
+            <option>Hien Nguyen</option>
+            <option>Bob Chen</option>
+            <option>Unassigned</option>
+          </select>
+          <select aria-label="Filter by type">
+            <option>All types</option>
+            <option>Epic</option>
+            <option>Story</option>
+            <option>Task</option>
+            <option>Bug</option>
+          </select>
+          <select aria-label="Filter by epic">
+            <option>All epics</option>
+            <option>TM-1 · Issue management</option>
+            <option>TM-2 · Observability</option>
+          </select>
+          <button class="btn btn-subtle">Clear filters</button>
+        </div>
+
+        <section class="board">
+          <div class="column">
+            <div class="column-header">
+              <span class="column-title">Backlog</span>
+              <span class="column-count">3</span>
+            </div>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Add label filtering to issue search</p>
+              <div class="card-meta">
+                <span class="type type-story">Story</span>
+                <span class="key">TM-14</span>
+                <span class="spacer"></span>
+                <span class="prio prio-medium">Medium</span>
+                <span class="avatar avatar-empty" title="Unassigned">—</span>
+              </div>
+            </a>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Comment threads on issue detail</p>
+              <div class="card-meta">
+                <span class="type type-story">Story</span>
+                <span class="key">TM-15</span>
+                <span class="spacer"></span>
+                <span class="prio prio-low">Low</span>
+                <span class="avatar avatar-empty" title="Unassigned">—</span>
+              </div>
+            </a>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Board column WIP limits</p>
+              <div class="card-meta">
+                <span class="type type-task">Task</span>
+                <span class="key">TM-16</span>
+                <span class="spacer"></span>
+                <span class="prio prio-low">Low</span>
+                <span class="avatar avatar-empty" title="Unassigned">—</span>
+              </div>
+            </a>
+          </div>
+
+          <div class="column">
+            <div class="column-header">
+              <span class="column-title">To Do</span>
+              <span class="column-count">2</span>
+            </div>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Seed users and a demo project at startup</p>
+              <div class="card-meta">
+                <span class="type type-task">Task</span>
+                <span class="key">TM-9</span>
+                <span class="spacer"></span>
+                <span class="points" title="Story points">3</span>
+                <span class="avatar" title="Bob Chen">BC</span>
+              </div>
+            </a>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Paged issue search returns duplicate rows on page 2</p>
+              <div class="card-meta">
+                <span class="type type-bug">Bug</span>
+                <span class="key">TM-11</span>
+                <span class="spacer"></span>
+                <span class="prio prio-critical">Critical</span>
+                <span class="avatar" title="Hien Nguyen">HN</span>
+              </div>
+            </a>
+          </div>
+
+          <div class="column">
+            <div class="column-header">
+              <span class="column-title">In Progress</span>
+              <span class="column-count">2</span>
+            </div>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Enforce the status transition table in the domain</p>
+              <div class="card-meta">
+                <span class="type type-story">Story</span>
+                <span class="key">TM-7</span>
+                <span class="spacer"></span>
+                <span class="points" title="Story points">5</span>
+                <span class="avatar" title="Hien Nguyen">HN</span>
+              </div>
+            </a>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Structured startup logging with named migrations</p>
+              <div class="card-meta">
+                <span class="type type-task">Task</span>
+                <span class="key">TM-12</span>
+                <span class="spacer"></span>
+                <span class="points" title="Story points">2</span>
+                <span class="avatar" title="Bob Chen">BC</span>
+              </div>
+            </a>
+          </div>
+
+          <div class="column">
+            <div class="column-header">
+              <span class="column-title">In Review</span>
+              <span class="column-count">1</span>
+            </div>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">ProblemDetails carries TraceId on every error</p>
+              <div class="card-meta">
+                <span class="type type-task">Task</span>
+                <span class="key">TM-10</span>
+                <span class="spacer"></span>
+                <span class="points" title="Story points">1</span>
+                <span class="avatar" title="Hien Nguyen">HN</span>
+              </div>
+            </a>
+          </div>
+
+          <div class="column">
+            <div class="column-header">
+              <span class="column-title">Done</span>
+              <span class="column-count">2</span>
+            </div>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Scaffold four projects with enforced dependency direction</p>
+              <div class="card-meta">
+                <span class="type type-task">Task</span>
+                <span class="key">TM-4</span>
+                <span class="spacer"></span>
+                <span class="points" title="Story points">3</span>
+                <span class="avatar" title="Hien Nguyen">HN</span>
+              </div>
+            </a>
+
+            <a class="card" href="issue-detail.html">
+              <p class="card-title">Issue keys generated inside the insert transaction</p>
+              <div class="card-meta">
+                <span class="type type-bug">Bug</span>
+                <span class="key">TM-5</span>
+                <span class="spacer"></span>
+                <span class="prio prio-high">High</span>
+                <span class="avatar" title="Bob Chen">BC</span>
+              </div>
+            </a>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
