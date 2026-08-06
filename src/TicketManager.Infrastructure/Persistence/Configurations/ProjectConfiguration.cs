@@ -13,7 +13,12 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.HasKey(project => project.Id);
         builder.Property(project => project.Id).HasColumnName("id");
 
-        builder.Property(project => project.Key).HasColumnName("key").HasMaxLength(10).IsRequired();
+        // Width from the entity, so the column and the request-validation bound cannot drift apart.
+        builder
+            .Property(project => project.Key)
+            .HasColumnName("key")
+            .HasMaxLength(Project.KeyMaxLength)
+            .IsRequired();
 
         builder
             .Property(project => project.Name)

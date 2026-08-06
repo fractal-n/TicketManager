@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Extensions.DependencyInjection;
 using TicketManager.Application.Auth;
 using TicketManager.Domain.Users;
@@ -23,6 +25,14 @@ public abstract class IntegrationTestBase : IDisposable
             TokenFor(TestUsers.Admin())
         );
     }
+
+    // Mirrors what ConfigureHttpJsonOptions gives the API. Without the enum converter every
+    // ReadFromJsonAsync<IssueResponse> would fail on "status":"Backlog", because
+    // JsonSerializerDefaults.Web supplies camelCase and case-insensitivity but not string enums.
+    protected static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     protected CustomWebApplicationFactory<Program> Factory { get; }
 

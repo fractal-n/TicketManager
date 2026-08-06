@@ -5,6 +5,11 @@ public sealed class Project
 {
     private Project() { } // EF materialisation
 
+    // ProjectConfiguration sets the column width from this, and request validation bounds the
+    // incoming project key against it. Ten, not the twenty an issue key gets: an issue key is a
+    // project key plus a dash and a number.
+    public const int KeyMaxLength = 10;
+
     public Guid Id { get; private set; }
     public string Key { get; private set; } = null!;
     public string Name { get; private set; } = null!;

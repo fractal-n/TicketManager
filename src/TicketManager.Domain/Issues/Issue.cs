@@ -30,6 +30,14 @@ public sealed class Issue
 {
     private Issue() { } // EF materialisation
 
+    // The column widths are set from these rather than repeating the numbers in
+    // IssueConfiguration, and request validation checks against the same constants. All three have to
+    // agree or the rule in docs/coding-standards.md § Security is unenforceable: bounding input to
+    // match the column only works if there is one number. Neither is enforced here - Create leaves
+    // shape to request validation, for the reason it gives.
+    public const int KeyMaxLength = 20;
+    public const int TitleMaxLength = 256;
+
     public Guid Id { get; private set; }
     public string Key { get; private set; } = null!;
     public Guid ProjectId { get; private set; }
@@ -94,6 +102,30 @@ public sealed class Issue
     public void AssignTo(Guid? assigneeId, DateTimeOffset now)
     {
         AssigneeId = assigneeId;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Applies an edit to the fields a <c>PATCH</c> may change. Every argument is the value the field
+    /// should end up with, so a caller merging a partial request resolves absent-versus-cleared
+    /// before calling: there is no notion here of a field that was not sent.
+    /// </summary>
+    public void UpdateDetails(
+        string title,
+        string? description,
+        IssuePriority priority,
+        int? storyPoints,
+        DateTimeOffset now
+    )
+    {
+        // No emptiness or length check on title, and no comparison against the current values to
+        // decide whether anything changed. Both belong to the caller, for the reason Create gives:
+        // request validation owns shape, and the service needs the per-field diff anyway to write one
+        // Activity row per changed field.
+        Title = title.Trim();
+        Description = description;
+        Priority = priority;
+        StoryPoints = storyPoints;
         UpdatedAt = now;
     }
 }

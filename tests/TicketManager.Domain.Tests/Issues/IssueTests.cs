@@ -81,6 +81,65 @@ public class IssueTests
         issue.AssigneeId.ShouldBeNull();
     }
 
+    [Fact]
+    public void UpdateDetails_WithEveryField_AssignsEachToItsOwnField()
+    {
+        var issue = NewIssue();
+
+        issue.UpdateDetails("Ship the backlog", "Filters first", IssuePriority.Critical, 5, Now);
+
+        // Four assertions, one behaviour: that each argument reached the field it names. A
+        // transposition between two same-typed neighbours is the copy-paste bug this method is most
+        // exposed to, and it is invisible when each field is asserted in a separate test.
+        issue.Title.ShouldBe("Ship the backlog");
+        issue.Description.ShouldBe("Filters first");
+        issue.Priority.ShouldBe(IssuePriority.Critical);
+        issue.StoryPoints.ShouldBe(5);
+    }
+
+    [Fact]
+    public void UpdateDetails_Always_TrimsTheTitle()
+    {
+        var issue = NewIssue();
+
+        issue.UpdateDetails("  Ship the backlog  ", null, IssuePriority.Medium, null, Now);
+
+        issue.Title.ShouldBe("Ship the backlog");
+    }
+
+    [Fact]
+    public void UpdateDetails_Always_StampsUpdatedAt()
+    {
+        var issue = NewIssue();
+        var later = Now.AddHours(2);
+
+        issue.UpdateDetails("Ship the backlog", null, IssuePriority.Medium, null, later);
+
+        issue.UpdatedAt.ShouldBe(later);
+    }
+
+    [Fact]
+    public void UpdateDetails_WithNullDescription_ClearsIt()
+    {
+        var issue = NewIssue();
+        issue.UpdateDetails("Ship the backlog", "Filters first", IssuePriority.Medium, null, Now);
+
+        issue.UpdateDetails("Ship the backlog", null, IssuePriority.Medium, null, Now.AddHours(2));
+
+        issue.Description.ShouldBeNull();
+    }
+
+    [Fact]
+    public void UpdateDetails_WithNullStoryPoints_ClearsIt()
+    {
+        var issue = NewIssue();
+        issue.UpdateDetails("Ship the backlog", null, IssuePriority.Medium, 5, Now);
+
+        issue.UpdateDetails("Ship the backlog", null, IssuePriority.Medium, null, Now.AddHours(2));
+
+        issue.StoryPoints.ShouldBeNull();
+    }
+
     private static Issue NewIssue(
         IssueType type = IssueType.Task,
         string title = "Ship the board",

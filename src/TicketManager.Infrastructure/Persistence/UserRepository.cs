@@ -19,6 +19,11 @@ internal sealed class UserRepository(AppDbContext db) : IUserRepository
             .FirstOrDefaultAsync(user => user.Email == normalised, ct);
     }
 
+    // No AsNoTracking: AnyAsync projects to an EXISTS and materialises no entity, so there is nothing
+    // for the change tracker to hold.
+    public async Task<bool> ExistsAsync(Guid id, CancellationToken ct) =>
+        await db.Users.AnyAsync(user => user.Id == id, ct);
+
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken ct) =>
         await db
             .Users.AsNoTracking()

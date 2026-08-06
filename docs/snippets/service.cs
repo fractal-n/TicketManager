@@ -2,6 +2,10 @@
 //
 // Note: async because it touches EF through the repository; the domain calls inside it
 // are synchronous. That split is the whole async policy in one file.
+//
+// This shape now exists for real in src/TicketManager.Application/Issues/IssueService.cs, which
+// is the authority when the two disagree. SearchAsync at the bottom is the exception — it is
+// still specification, and arrives with the rest of TM-006.
 
 namespace TicketManager.Application.Issues;
 
@@ -20,35 +24,59 @@ public sealed class IssueService(
     {
         var started = Stopwatch.GetTimestamp();
 
-        var project = await projects.GetByKeyAsync(request.ProjectKey, ct)
-            ?? throw new NotFoundException($"Project {request.ProjectKey} not found.");
+        // Validated here, in the service, and before the transaction opens. Every request
+        // property is nullable because System.Text.Json enforces no non-nullable reference
+        // type and binds an omitted enum to ordinal zero, so these checks are what stop a
+        // body with no type from silently meaning Epic. Failing before BEGIN also means a
+        // bad request never takes the row lock below.
+        var projectKey = RequireText(request.ProjectKey, "projectKey", Project.KeyMaxLength);
+        var type = RequireDefined(request.Type, "type");
+        var title = RequireText(request.Title, "title", Issue.TitleMaxLength);
 
-        // Resolved once and reused for both Type and Id. The public API addresses issues
-        // by key, so the parent's Guid is only available from this lookup.
-        var parent = request.ParentKey is null
-            ? null
-            : await issues.GetByKeyAsync(request.ParentKey, ct)
-                ?? throw new NotFoundException($"Parent {request.ParentKey} not found.");
+        // The whole create is ONE transaction, and this is the part to copy exactly.
+        // GetByKeyForUpdateAsync takes a write lock on the project row, and that lock has to
+        // still be held when NextIssueKey's increment is written — otherwise two concurrent
+        // creates read the same sequence value, form the same key, and the loser's insert is
+        // rejected by the unique index as a 500. A read-then-write outside a transaction
+        // looks identical at every call site and fails only under contention.
+        return await unitOfWork.ExecuteInTransactionAsync(
+            async token =>
+            {
+                var project = await projects.GetByKeyForUpdateAsync(projectKey, token)
+                    ?? throw new NotFoundException($"Project {projectKey} not found.");
 
-        // NextIssueKey increments Project.IssueSequence. It must run inside the same
-        // transaction as the insert below — a read-then-write across two round trips
-        // hands the same key to two concurrent creates.
-        var key = project.NextIssueKey();
+                // Resolved once and reused for both Type and Id. The hierarchy rule belongs
+                // to the domain, but loading the parent to judge against is I/O — so the
+                // caller fetches and the domain decides.
+                var parent = request.ParentKey is null
+                    ? null
+                    : await issues.GetByKeyAsync(request.ParentKey, token)
+                        ?? throw new NotFoundException($"Parent {request.ParentKey} not found.");
 
-        var issue = Issue.Create(
-            key, project.Id, request.Type, request.Title, actorId,
-            parent?.Type, parent?.Id, clock.GetUtcNow());
+                var now = clock.GetUtcNow();
 
-        issues.Add(issue);
-        activities.Add(Activity.Created(issue.Id, actorId, clock.GetUtcNow()));
-        await unitOfWork.SaveChangesAsync(ct);
+                var issue = Issue.Create(
+                    project.NextIssueKey(), project.Id, type, title, request.Description,
+                    request.Priority ?? IssuePriority.Medium, actorId,
+                    parent?.Type, parent?.Id, now);
 
-        logger.LogInformation(
-            "Created {IssueKey} type {IssueType} in {ProjectKey}, ElapsedMs: {ElapsedMs}",
-            issue.Key, issue.Type, project.Key,
-            Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                issues.Add(issue);
+                activities.Add(Activity.Created(issue.Id, actorId, now));
+                await unitOfWork.SaveChangesAsync(token);
 
-        return IssueResponse.From(issue);
+                logger.LogInformation(
+                    "Created {IssueKey} type {IssueType} in {ProjectKey}, ElapsedMs: {ElapsedMs}",
+                    issue.Key, issue.Type, project.Key,
+                    Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+
+                return IssueResponse.From(issue);
+            },
+            ct);
+
+        // Nothing rolls back explicitly, and that is not an omission: a hierarchy violation
+        // throws out of Issue.Create *after* NextIssueKey has already mutated the tracked
+        // project, and disposing an uncommitted transaction rolls the increment back with it.
+        // Without that, a rejected create would consume an issue key.
     }
 
     public async Task<IssueResponse> TransitionAsync(

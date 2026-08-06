@@ -110,25 +110,45 @@ Lessons are in [coding-standards.md](../docs/coding-standards.md),
 `CLAUDE.md` hard rule 9 and a new opening section in `coding-standards.md`, landed before the code so
 this unit was the first held to them.
 
-### TM-005 — Issues, the first vertical slice
+### TM-005 — Issues, the first vertical slice ✅ done
 
-`IssueService`, the repository interface and its EF implementation, create / get / patch / transition
-/ assign, `Activity` written in the same transaction as every mutation, `ProblemDetails` middleware,
-and the full test pyramid. **The domain layer this unit was going to build arrived in TM-003**; what
-remains is everything above it.
+`IssueService`, three repository interfaces with their EF implementations, `IUnitOfWork`, create / get
+/ patch / transition / assign, `Activity` written in the same transaction as every mutation, the
+exception half of `ProblemDetails`, and the full test pyramid. The domain layer arrived in TM-003, so
+this was everything above it.
 
-**`ProblemDetails` is now half done.** TM-004 shipped the status-code half — a bare `401`/`403`/`404`
-from the pipeline becomes `application/problem+json` with a `traceId`. What TM-005 still owes is the
-**exception** half: an `IExceptionHandler` mapping `DomainException` to `409` and `NotFoundException`
-to `404`. Until it lands, an unhandled exception is a bare `500` with no `traceId`.
+Ended as specified: the transition table is enforced end to end — the legal move succeeds, the illegal
+one returns `409` naming both states, and both are visible in `Activity` with the actor read from the
+token. **128 tests, up from 69.** No migration: the schema stays at four tables, which is what keeps
+Labels the first genuine second migration.
 
-Ends when: the transition table is provably enforced end to end — the legal move succeeds, the
-illegal one returns `409` naming both states, and both are visible in `Activity`.
+**Transactional key generation was the thing worth the care.** It ships as an explicit transaction
+holding `SELECT … FOR UPDATE` on the project row across the read-increment-insert window, chosen over
+`xmin` plus a retry loop (which needs an EF-free exception type and a retry that re-runs domain logic)
+and over `UPDATE … RETURNING` (which puts key format in SQL). Proven by five simultaneous creates
+returning five distinct keys — a sequential probe passes against an implementation with no lock at all.
 
-**Still the unit that matters most.** Transactional issue-key generation lives here, and it is the one
-place a naive implementation hands two concurrent creates the same key — `Project.NextIssueKey()`
-exists and mutates, but nothing yet persists it in the same transaction as an insert. No delegation,
-and worth flagging `xhigh` effort at the time.
+**It also added two things the roadmap did not name.** `GET /issues/{key}/activity`, because the exit
+criterion needs something that can see `Activity` — the same reason TM-004 added `/auth/me`. And a
+**written security standard, landed in its own commit before any code**, on the precedent TM-004 set
+with KISS and YAGNI: `CLAUDE.md` hard rule 10, a `## Security` section in
+[coding-standards.md](../docs/coding-standards.md), the authorisation model stated positively in
+[architecture.md](../docs/architecture.md), and a standalone Security block in the `code-reviewer`
+agent. Stating the model plainly exposed two pre-existing contradictions — `403` and `422` are both
+listed in the status-code contract and neither has a producer.
+
+Its real yield was again a defect no reading would have found. **Registering `UseExceptionHandler`
+silently turned every malformed request body into a `500`** — a bad enum name, a string where a number
+belongs, truncated JSON. Model binding throws `BadHttpRequestException`, which already carries a `400`
+and which ASP.NET honours *until a handler intercepts it and declines*. Every integration test sends a
+well-formed body, so the suite was blind to it; `scripts/verify.ps1` caught it on the first run. That
+is the same blind spot that let `POST /auth/login` answer `500` in TM-004, which is why the lesson is
+now in [coding-standards.md](../docs/coding-standards.md) § Errors and validation rather than here.
+
+Two exemplars were also corrected: `docs/snippets/service.cs` showed a create with no transaction
+under a comment insisting one was required, so copying it reproduced the exact bug this unit existed to
+prevent, and `endpoint-group.cs` declared the request DTOs in a WebApi namespace the service cannot
+reference.
 
 ### TM-006 — Search, filter, paging, and the board
 
@@ -171,34 +191,50 @@ already says is how the two drift apart.
   only way it can be: the dashboard is a browser UI with no query API, so an agent can prove the
   export is wired and never that a span appeared. Note retired — but the asymmetry is permanent, so
   any future claim about the dashboard needs a human to make it.
-- **The dashboard stays sparse until there are endpoints.** `AddNpgsql()` is wired, but the only
-  queries so far are the health checks, and those are filtered out of the request instrumentation —
-  so their spans have no parent. It fills in at TM-005 and TM-006, when real requests run real
-  queries. Not a fault to chase.
+- **The dashboard should no longer be sparse, but only a human can confirm it.** TM-005 put real
+  requests over real queries — `scripts/verify.ps1` alone issues 35 of them — so the condition that
+  kept it empty is gone. Whether spans now render is a browser observation, and the permanent
+  asymmetry above applies: an agent proves the export is wired and never that a span appeared. One
+  look at <http://localhost:18888> after a `verify.ps1` run closes this.
 - **All seven script contracts are now proven.** Exit codes were measured directly rather than
   through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes every
   reading look like 0. `migrate.ps1` is exercised on all three verbs; `format.ps1 -Check` was caught
   failing exactly this way during TM-003, so the rule earns its place twice. `token.ps1` arrived in
   TM-004 and was measured on all three outcomes — default, `-Email`, and an unknown user. Note
   retired.
-- **The diagnostic loop is proven for status-code responses.** A `401` body's `traceId` was pasted
-  into a log filter and returned that request's line, in TM-004's `validation.md`. What is still
-  specification is the **exception** path: nothing maps a thrown `DomainException` to a
-  `ProblemDetails` `409` until TM-005, so an unhandled exception remains a bare `500` with no
-  `traceId`.
+- **The diagnostic loop is proven on both paths.** TM-004 proved the status-code half with a `401`.
+  TM-005 proved the exception half: a `409` body's `traceId` pasted into a log filter returned both the
+  `Warning` line naming the `DomainException` and the request-outcome line. Note retired. The
+  remaining rule is about *how* the body is written — go through `IProblemDetailsService`, never
+  `TypedResults.Problem`, or `CustomizeProblemDetails` never runs and the `traceId` silently vanishes.
+  That is a coding standard now, not a status note.
 - **The dev bearer token reaches the `Listening` line.** Confirmed in TM-004. **Scalar
   pre-populating it is not confirmed** — `/scalar` answers `200` and the OpenAPI document carries the
   `Bearer` scheme, but whether the field is actually filled is a browser observation, and the same
   asymmetry as the dashboard applies: an agent can prove the wiring and never the rendering. Needs a
   human eye.
-- **`CustomWebApplicationFactory` and `IntegrationTestBase` are real for the auth half.** TM-004 added
-  `UserRepositoryMock`, the `Replace<T>` helper, and `AuthorizedClient` / `UnauthorizedClient` minting
-  through the application's own issuer. The issue-side mocks arrive with the repositories in TM-005.
+- **`CustomWebApplicationFactory` is complete for every repository that exists.** TM-005 added mocks for
+  `IIssueRepository`, `IProjectRepository`, `IActivityRepository` and `IUnitOfWork`, a
+  `WrittenActivities` list so a test can read what a mutation recorded, and `Json` on
+  `IntegrationTestBase` mirroring the app's enum converter. Note retired. Two setups are configured in
+  the factory rather than per test — the transaction pass-through and the activity capture — because
+  neither is an expectation about behaviour under test; that is the one deliberate exception to
+  `testing-guide.md`'s "expose the mocks, configure nothing".
 - **The schema deliberately stops at four tables.** `users`, `projects`, `issues`, `activities` — no
   `comments`, `labels` or `issue_labels`. Creating them in `InitialSchema` would have spent the live
   demo, whose whole point is that Labels forces a genuine second migration.
 - **PowerShell 7 is untested.** The scripts avoid 7-only syntax on purpose, but no machine here has
   `pwsh`, so that is a claim from reading rather than an observation. Worth one real run if a 7.x box
   ever appears.
+- **`403` and `422` are listed in the status-code contract and neither has a producer.** Both are
+  deliberate, both are recorded in [architecture.md](../docs/architecture.md) § Contracts, and neither
+  is a gap to fill: `403` cannot occur because authentication is the entire boundary, and `422` cannot
+  because every boundary rejection answers `400`. Seeing either from this API means something was added
+  without that list being updated.
+- **`scripts/verify.ps1` accumulates issues, on purpose.** Each run creates about eight — one probe,
+  five in the concurrency burst, two in the key-continuity check — so `TM-13` onward grows across runs
+  and the keys in one `validation.md` will not match the next. Every other mutating probe restores the
+  state it touched, so the status codes are stable. A run whose created keys are *not* new is the
+  finding.
 - **A unit's own commit hash cannot be recorded in that commit.** TM-001's entry cites one because a
   later commit added it. `git log --grep TM-002` is the reliable way to find a unit's work.

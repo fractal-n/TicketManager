@@ -68,6 +68,12 @@ also the unit that established that **every script and hook contract TM-001 wrot
 executed**, four of them broken. Those lessons now live in `docs/`; what is still unproven is listed in
 [roadmap.md](roadmap.md) § Notes carried forward.
 
+`TM-003-persistence-observability` — `AppDbContext`, the `InitialSchema` migration, the idempotent
+seeder, Serilog across three sinks, and the five staged startup lines. It absorbed TM-005's domain layer
+deliberately, because the seeder needed a legitimate way to build twelve issues across five statuses.
+Its yield was **four contracts `docs/` described that could not have worked**, compose passing the API
+no connection string among them.
+
 `TM-004-auth` — JWT, login, the dev token, and authenticated-by-default. The first unit where the
 **second review pass caught something the first missed**: an incomplete login body answered `500`
 instead of `401`, because `System.Text.Json` binds a missing property as `null` regardless of the
@@ -75,6 +81,16 @@ non-nullable declaration — and every test sent a complete body, so the whole s
 Two more defects came from checking an acceptance criterion rather than assuming it: unknown URLs
 answering `401`, and two boot-log regressions. It also landed **KISS and YAGNI as a written
 standard** before writing any of its own code.
+
+`TM-005-issues` — the first vertical slice: `IssueService`, the repositories, six endpoints, and the
+exception half of `ProblemDetails`. 128 tests. Transactional issue-key generation ships as a row lock
+held across the read-increment-insert window, proven by five simultaneous creates returning five
+distinct keys — the one probe that had to be concurrent, because a sequential one passes against no lock
+at all. Its defect was again invisible to the suite: **registering `UseExceptionHandler` turned every
+malformed request body into a `500`**, since a binding failure already carries a `400` that ASP.NET
+honours only until a handler declines it. Found by `scripts/verify.ps1` on the first run. Like TM-004,
+it landed a **written standard first** — the security rules in `CLAUDE.md` rule 10 and
+`coding-standards.md` § Security, in their own commit ahead of the code held to them.
 
 `TM-003-persistence-observability` — the database, the seeder, and the log every later unit will debug
 through. The first unit where most of the work is **unreachable by any test at all**: the `DbContext`,

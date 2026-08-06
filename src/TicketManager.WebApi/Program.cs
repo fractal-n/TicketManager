@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Configuration.Json;
 using Scalar.AspNetCore;
@@ -7,10 +8,15 @@ using TicketManager.Infrastructure;
 using TicketManager.Infrastructure.Observability;
 using TicketManager.Infrastructure.Persistence;
 using TicketManager.WebApi.Auth;
+using TicketManager.WebApi.Common;
 using TicketManager.WebApi.Health;
+using TicketManager.WebApi.Issues;
 using TicketManager.WebApi.Users;
-// System.Diagnostics.Activity, aliased: TicketManager.Domain.Activities.Activity is the audit-trail
-// entity, and the two will meet in this file the moment issues arrive.
+// System.Diagnostics.Activity, aliased to the role it plays here: Trace.Current reads as tracing at the
+// use site below, and it leaves the name free for TicketManager.Domain.Activities.Activity, the
+// audit-trail entity. The two do not in fact meet in this file - composing endpoints never builds a
+// history entry - but they do in Application/Issues/IssueService.cs, which aliases Stopwatch for the
+// mirror-image reason.
 using Trace = System.Diagnostics.Activity;
 
 // Serilog cannot read IConfiguration before the builder exists, and a malformed appsettings.json
@@ -50,6 +56,28 @@ builder.Services.AddObservability(builder.Configuration);
 // Not inside the databaseEnabled branch: the integration tier runs with no database and still has to
 // exercise [Authorize] against a real token.
 builder.Services.AddAuth(builder.Configuration);
+builder.Services.AddApplicationServices();
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    // Enums as names, in both directions. Without this JsonSerializerDefaults.Web - which supplies
+    // camelCase and case-insensitive matching but not this - would reject {"toStatus":"InProgress"}
+    // with a 400 and serialise a status back as 2. It also makes the OpenAPI document Scalar renders
+    // list the member names rather than integers.
+    //
+    // It does NOT validate: the converter still accepts numbers, so (IssueType)99 binds happily and
+    // IssueService checks Enum.IsDefined. -> docs/coding-standards.md § Security.
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+
+    // Registered rather than attached to Patched<T> with [JsonConverter], so the Application layer
+    // holds no serialisation concern. One registration covers every Patched<T> that will ever exist.
+    options.SerializerOptions.Converters.Add(new PatchedJsonConverterFactory());
+});
+
+// Maps ValidationException to 400, NotFoundException to 404 and DomainException to 409, each as
+// ProblemDetails carrying the traceId. Anything else it declines, which leaves the 500 and its stack
+// intact.
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 if (databaseEnabled)
 {
@@ -94,6 +122,11 @@ var devToken =
 
 app.UseSerilogRequestLogging(SerilogSetup.RequestLogging);
 
+// Outermost of the three, so a thrown exception is translated before anything else sees the response.
+// It has to precede UseStatusCodePages: that one fills in a body for a bare status code, and an
+// exception that reached it unhandled would already have been written as a 500.
+app.UseExceptionHandler();
+
 // Ordering is not negotiable: authentication establishes who the caller is, authorization decides
 // whether they may proceed, and UseStatusCodePages is what gives the 401 a ProblemDetails body
 // instead of an empty response.
@@ -129,6 +162,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapUserEndpoints();
+app.MapIssueEndpoints();
 
 app.MapHealthChecks(
         "/health",

@@ -182,6 +182,8 @@ Each states a constraint or consequence the surrounding code cannot show: a corr
 - Domain invariant violations throw a domain exception; middleware translates it to `409`. The domain does not know about HTTP status codes.
 - Validate at the boundary. Do not re-validate the same invariant in three layers — pick the layer that owns the rule and trust it downstream.
 - No defensive error handling for conditions that cannot occur. Trust internal code and framework guarantees; guard only at genuine boundaries (request input, database).
+- **An `IExceptionHandler` must recognise `BadHttpRequestException`, or registering one silently turns every malformed body into a `500`.** Model binding failures — an enum name that is not a member, a string where a number belongs, truncated JSON — never reach application code, so no service-level guard can catch them. The exception already carries the right status and ASP.NET honours it *while nothing intercepts it*; the moment `UseExceptionHandler` is in the pipeline, a handler that declines the exception leaves it unhandled and the framework's own `400` becomes a `500`. Use the exception's `StatusCode` rather than a literal, so a payload-too-large stays `413`. **This is a regression you introduce by adding error handling**, it applies to every endpoint at once, and it is invisible to tests that all send well-formed bodies — the same blind spot that let `POST /auth/login` answer `500`. `scripts/verify.ps1` probes it directly.
+- **Do not write a `ProblemDetails` body yourself.** `TypedResults.Problem` and `ValidationProblem` serialise it directly and never call `IProblemDetailsService`, so `CustomizeProblemDetails` does not run and the response carries no `TraceId` — a body that looks correct with the diagnostic loop quietly severed. Throw, and let the exception handler write through `IProblemDetailsService`.
 
 ## Security
 
@@ -248,9 +250,19 @@ the caller gets a `500` for what was plainly a bad request:
 
 | Bound to match | Because |
 |---|---|
-| A `HasMaxLength(n)` string — `Issue.Title` is `varchar(256)` | `22001 string_data_right_truncation` is a `500`; a length check is a `400` |
-| A key echoed back in an error message — `Issue.Key` and `Project.Key` are `varchar(20)` | An unbounded key reaches no column but is reflected into a `404` detail, so the bound caps the response too |
-| A numeric field with a meaningful range — `StoryPoints` is never negative | It violates no column constraint, so nothing downstream rejects it and it persists happily |
+| A `HasMaxLength` string — `Issue.TitleMaxLength` | `22001 string_data_right_truncation` is a `500`; a length check is a `400` |
+| A key echoed back in an error message — `Issue.KeyMaxLength` is 20, `Project.KeyMaxLength` is 10 | An over-long key matches no row, so it would `404` anyway — but the bound also caps what gets reflected into the response |
+| A numeric field with a meaningless value — `StoryPoints` is never negative | It violates no column constraint, so nothing downstream rejects it and it persists happily |
+
+**The width lives on the entity, not in two places.** `Issue.KeyMaxLength`, `Issue.TitleMaxLength` and
+`Project.KeyMaxLength` are `const`s on the domain types; `IssueConfiguration` and
+`ProjectConfiguration` set `HasMaxLength` from them, and validation checks against them. A literal
+repeated in a config and a validator is a rule that silently stops matching the column it was supposed
+to match — which makes this whole section unenforceable rather than merely untidy.
+
+Note what is *not* bounded: `StoryPoints` has a floor and no ceiling, because the column is `int` and
+no requirement names a maximum. A round number picked to look thorough is the thing the last paragraph
+of this section warns about.
 
 **Every boundary rejection in this application answers `400`**, including the range case above.
 `422` is listed in the status-code contract and has no producer, deliberately — see

@@ -7,7 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using TicketManager.Application.Activities;
 using TicketManager.Application.Auth;
+using TicketManager.Application.Common;
+using TicketManager.Application.Issues;
+using TicketManager.Application.Projects;
 using TicketManager.Application.Users;
 using TicketManager.Infrastructure.Health;
 using TicketManager.Infrastructure.Persistence;
@@ -36,6 +40,10 @@ public static class DependencyInjection
         // would otherwise depend on AddAuth having been called first without saying so anywhere.
         services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IIssueRepository, IssueRepository>();
+        services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<IActivityRepository, ActivityRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<DatabaseSeeder>();
 
         // The three checks docs/ops-runbook.md publishes. They exist only where a database does, so
@@ -45,6 +53,27 @@ public static class DependencyInjection
             .AddCheck<DatabaseHealthCheck>("database")
             .AddCheck<MigrationsHealthCheck>("migrations")
             .AddCheck<SeedHealthCheck>("seed");
+
+        return services;
+    }
+
+    /// <summary>
+    /// The use-case services. Registered by what they are rather than alongside one feature's wiring:
+    /// AuthService and UserService lived in AddAuth until issues arrived, and adding IssueService there
+    /// would have put the issue tier inside a method named for authentication.
+    /// </summary>
+    /// <remarks>
+    /// Not part of AddPersistence, even though every one of these needs a repository. AddPersistence is
+    /// gated on Database:Enabled, and the integration tier boots with it false and resolves these
+    /// against mocked repositories - so services registered there would not exist for the tests that
+    /// exercise them.
+    /// </remarks>
+    public static IServiceCollection AddApplicationServices(this IServiceCollection services)
+    {
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<AuthService>();
+        services.AddScoped<UserService>();
+        services.AddScoped<IssueService>();
 
         return services;
     }
@@ -74,8 +103,6 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
-        services.AddScoped<AuthService>();
-        services.AddScoped<UserService>();
 
         services
             .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)

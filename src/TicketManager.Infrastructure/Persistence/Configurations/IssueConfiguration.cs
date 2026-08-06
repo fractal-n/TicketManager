@@ -15,7 +15,13 @@ internal sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
         builder.HasKey(issue => issue.Id);
         builder.Property(issue => issue.Id).HasColumnName("id");
 
-        builder.Property(issue => issue.Key).HasColumnName("key").HasMaxLength(20).IsRequired();
+        // Widths come from the entity, not from a literal here. Request validation bounds input
+        // against the same constants, and that rule only holds while there is one number per column.
+        builder
+            .Property(issue => issue.Key)
+            .HasColumnName("key")
+            .HasMaxLength(Issue.KeyMaxLength)
+            .IsRequired();
 
         builder.Property(issue => issue.ProjectId).HasColumnName("project_id").IsRequired();
 
@@ -32,7 +38,7 @@ internal sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
         builder
             .Property(issue => issue.Title)
             .HasColumnName("title")
-            .HasMaxLength(256)
+            .HasMaxLength(Issue.TitleMaxLength)
             .IsRequired();
 
         builder.Property(issue => issue.Description).HasColumnName("description");
