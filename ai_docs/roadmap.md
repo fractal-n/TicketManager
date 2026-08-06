@@ -140,6 +140,14 @@ nowhere else — `docs/` carries no status markers, deliberately. Seven files re
 already says is how the two drift apart.
 
 - **`code-reviewer` resolves as a `subagent_type`.** Confirmed in TM-002. Note retired.
+- **OTLP reaches the dashboard and renders.** Confirmed by eye at the close of TM-003, which is the
+  only way it can be: the dashboard is a browser UI with no query API, so an agent can prove the
+  export is wired and never that a span appeared. Note retired — but the asymmetry is permanent, so
+  any future claim about the dashboard needs a human to make it.
+- **The dashboard stays sparse until there are endpoints.** `AddNpgsql()` is wired, but the only
+  queries so far are the health checks, and those are filtered out of the request instrumentation —
+  so their spans have no parent. It fills in at TM-005 and TM-006, when real requests run real
+  queries. Not a fault to chase.
 - **Script contracts are proven for the six scripts that exist.** Exit codes were measured directly
   rather than through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes
   every reading look like 0. `migrate.ps1` is now exercised on all three verbs; `format.ps1 -Check`
@@ -151,9 +159,11 @@ already says is how the two drift apart.
 - **Still specification, not observation:**
   - The dev bearer token on the `Listening` stage line, and Scalar pre-populating it. The stage logs
     bound URLs today; the token arrives with TM-004, which is the first unit that can mint one.
-  - **OTLP is proven wired, not proven rendered.** The API exports to `http://dashboard:18889` and the
-    listener answers from inside the `api` container, but the dashboard is a browser UI with no query
-    API, so no agent can confirm a span appears in it. That last step is a human's eyes.
+  - **Half of the diagnostic loop.** `ops-runbook.md`'s step 3→4 — a failing response names the log
+    line that explains it — needs `TraceId` in *both* places. TM-003 proved the log half: every
+    request line carries `TraceId` and `SpanId`. Nothing yet puts one in a response body, because
+    there is no `ProblemDetails` middleware until TM-005. Until then the most-cited workflow in the
+    runbook is written against a contract that only half exists.
   - `CustomWebApplicationFactory`'s mock repository properties and `IntegrationTestBase`'s
     `AuthorizedClient` / `UnauthorizedClient` as drawn in `testing-guide.md`. The factory still sets
     only the environment; mocks arrive with the repositories in TM-005, tokens with auth in TM-004.
