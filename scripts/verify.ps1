@@ -163,6 +163,29 @@ $probes = @(
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/tm'; Label = '/api/v1/boards/tm (lower case)'; Expect = 200; Auth = $true; Body = $null; BodyContains = @('"projectKey":"TM"') }
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/ZZ'; Expect = 404; Auth = $true; Body = $null; BodyContains = @('ZZ', 'traceId') }
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/TM'; Label = '/api/v1/boards/TM (no token)'; Expect = 401; Auth = $false; Body = $null; BodyContains = @('traceId') }
+
+    # ---- the SPA, served by this same container on this same port. One origin is why every row here
+    # and every row above share a Host header, and why there is no CORS policy to probe.
+    #
+    # Anonymous, all of them: the bundle is served before UseAuthorization runs, which is the one
+    # anonymous surface in Program.cs not spelled by an .AllowAnonymous().
+
+    # Without this row a Dockerfile that lost its COPY --from=web ships an API-only image and nothing
+    # notices - every probe above still passes. /assets/ is what separates the BUILT index.html from
+    # ui/index.html copied by hand, which references /src/main.tsx instead.
+    [pscustomobject]@{ Method = 'GET'; Path = '/'; Label = '/ (SPA index)'; Expect = 200; Auth = $false; Body = $null; BodyContains = @('id="root"', '/assets/'); BodyExcludes = @('/src/main.tsx') }
+    # A refresh on a client-side route. Without the SPA fallback this is 404, and the app works
+    # perfectly until someone presses F5 - which a probe that only follows links never reaches.
+    [pscustomobject]@{ Method = 'GET'; Path = '/board'; Label = '/board (deep client route)'; Expect = 200; Auth = $false; Body = $null; BodyContains = @('id="root"') }
+    # Two segments, deliberately. A fallback pattern written {path} rather than {*path} serves /board
+    # and 404s this, so neither row stands in for the other.
+    [pscustomobject]@{ Method = 'GET'; Path = '/issues/TM-7'; Label = '/issues/TM-7 (two segments)'; Expect = 200; Auth = $false; Body = $null; BodyContains = @('id="root"') }
+    # No version segment. The row above pins /api/v1/no-such-route; a SPA fallback scoped to
+    # '/api/v1/{*path}' rather than '/api/{*path}' serves index.html here and leaves that one green.
+    [pscustomobject]@{ Method = 'GET'; Path = '/api/nope'; Label = '/api/nope (unversioned)'; Expect = 404; Auth = $false; Body = $null; BodyContains = @('traceId'); BodyExcludes = @('id="root"') }
+    # An unshipped favicon does not 404 - it falls through to index.html and answers 200 - so only the
+    # body can tell a real one from the fallback. Same shape as the asset trap below.
+    [pscustomobject]@{ Method = 'GET'; Path = '/favicon.svg'; Expect = 200; Auth = $false; Body = $null; BodyContains = @('<svg'); BodyExcludes = @('id="root"') }
 )
 
 if ($Paths) {
@@ -270,6 +293,34 @@ foreach ($probe in $probes) {
         '{0,-6} {1,-38} {2,3}  {3,5} ms  {4}' -f
             $probe.Method, $label, $result.Status, $result.ElapsedMs, $verdict
     )
+}
+
+# Outside the token gate below, and that is deliberate: the bundle is anonymous, so a run that could
+# not mint a dev token must still report on the one probe able to see a JS file answering with HTML.
+if (-not $Paths) {
+    $assets = Test-SpaAssets -BaseUrl $BaseUrl
+
+    $verdict = 'ok'
+    if ($assets.Count -eq 0) {
+        $verdict = 'FAIL index.html referenced no /assets/ file'
+        $failed++
+    }
+    elseif ($assets.Served -ne $assets.Count) {
+        $verdict = 'FAIL {0} of {1} assets did not answer 200' -f ($assets.Count - $assets.Served), $assets.Count
+        $failed++
+    }
+    elseif ($assets.Html -gt 0) {
+        # The whole reason this probe exists. Every asset still answered 200.
+        $verdict = 'FAIL {0} asset(s) answered with index.html - UseStaticFiles is below UseRouting' -f $assets.Html
+        $failed++
+    }
+
+    Write-Host ''
+    Write-Host (
+        '{0,-6} {1,-38} {2}  {3}' -f
+            'GET', 'SPA assets are not HTML', ("index $($assets.IndexStatus), $($assets.Count) refs, $($assets.Served) served"), $verdict
+    )
+    Write-Host ('       {0}' -f $assets.Paths)
 }
 
 # The probes that need more than one request in flight, or more than one response compared, so they

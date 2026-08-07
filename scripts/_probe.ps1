@@ -484,6 +484,53 @@ function Test-BoardOrdering {
     }
 }
 
+# The hashed bundle. Its filename is chosen by the build, so no row in verify.ps1's table can name
+# it - this reads index.html, takes the /assets/ paths it references, and fetches each one.
+#
+# The body check is the entire assertion, and it guards a failure no status code can see. Static file
+# middleware skips any request that already matched an endpoint, so with UseStaticFiles below
+# UseRouting in Program.cs the SPA catch-all has matched first and every asset answers 200 carrying
+# index.html. The page then renders blank while a status-only probe stays green.
+function Test-SpaAssets {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseUrl
+    )
+
+    $index = Invoke-HttpProbe -Method GET -Url ($BaseUrl + '/') -ReadBody
+    $assetPaths = @()
+
+    if ($index.Status -eq 200 -and $index.Body) {
+        foreach ($hit in [regex]::Matches($index.Body, '(?:src|href)="(/assets/[^"]+)"')) {
+            $assetPaths += $hit.Groups[1].Value
+        }
+    }
+
+    $served = 0
+    $html = 0
+
+    foreach ($assetPath in $assetPaths) {
+        $asset = Invoke-HttpProbe -Method GET -Url ($BaseUrl + $assetPath) -ReadBody
+
+        if ($asset.Status -eq 200) {
+            $served++
+        }
+
+        # Lower-cased before comparing: the doctype's own casing is not guaranteed, and a needle that
+        # misses here would report the broken ordering as healthy.
+        if ($asset.Body -and $asset.Body.ToLowerInvariant().Contains('<!doctype')) {
+            $html++
+        }
+    }
+
+    return [pscustomobject]@{
+        IndexStatus = $index.Status
+        Count = $assetPaths.Count
+        Served = $served
+        Html = $html
+        Paths = ($assetPaths -join ' ')
+    }
+}
+
 # One issue's whole life, every step consuming the one before it. Nothing here is hard-coded: every
 # other probe is independent, so none of them can see a value that survives one request and not the
 # next.
