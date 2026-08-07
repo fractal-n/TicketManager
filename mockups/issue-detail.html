@@ -151,8 +151,9 @@
                 <p style="margin: 0 0 10px">
                   Specified in <code>docs/architecture.md</code>, unbuilt on purpose.
                   <code>GET</code> / <code>POST /api/v1/issues/{key}/comments</code>,
-                  <code>PATCH</code> / <code>DELETE /api/v1/comments/{id}</code>. Author may edit or
-                  delete their own; admin may delete any.
+                  <code>PATCH</code> / <code>DELETE /api/v1/comments/{id}</code>. The author may
+                  edit or delete their own; anyone else gets <code>403</code>. There is no admin
+                  override and no role field.
                 </p>
                 <ul class="activity" style="opacity: 0.6">
                   <li>

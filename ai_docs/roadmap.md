@@ -539,13 +539,17 @@ already says is how the two drift apart.
 - **PowerShell 7 is untested.** The scripts avoid 7-only syntax on purpose, but no machine here has
   `pwsh`, so that is a claim from reading rather than an observation. Worth one real run if a 7.x box
   ever appears.
-- **`403` and `422` are listed in the status-code contract and neither has a producer.** Both are
-  deliberate, both are recorded in [architecture.md](../docs/architecture.md) § Contracts, and neither
-  is a gap to fill today: `403` cannot occur because authentication is the entire boundary, and `422`
-  cannot because every boundary rejection answers `400`. Seeing either from this API now means
-  something was added without that list being updated. **`403` has one known future producer** —
-  author-only comment editing, in TM-010, which is the unit that has to settle whether a non-author's
-  edit answers `403` or `404` and reconcile § Contracts in the same commit. `422` has none, ever.
+- **`422` is listed in the status-code contract and has no producer, ever.** Every boundary rejection
+  answers `400`. Seeing a `422` from this API means something was added without
+  [architecture.md](../docs/architecture.md) § Contracts being updated.
+- **`403`'s single producer is now settled, ahead of TM-010 rather than inside it.** This note used to
+  say the Comments slice had to decide whether a non-author's edit answers `403` or `404`. Decided:
+  **`403`**, covering **edit and delete** symmetrically, with **no admin override**. Settling it early
+  was the right call twice over, because two of the three open points were contradictions in `docs/`
+  rather than open questions — `User` has no role field at all, so the mockups' "admin may delete any"
+  was unimplementable as written. § Contracts, § What authorisation actually enforces, the
+  `code-reviewer` Security block and `mockups/issue-detail.html` were reconciled together. **TM-010
+  implements this decision; it does not reopen it.**
 - **`scripts/verify.ps1` accumulates issues, on purpose.** Each run creates about nine — one probe,
   five in the concurrency burst, two in the key-continuity check, one in the narrative journey — so
   `TM-13` onward grows across runs and the keys in one `validation.md` will not match the next. A run
