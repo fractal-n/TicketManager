@@ -70,8 +70,16 @@ No package feed configuration, no secret provisioning, no environment variables 
 ```powershell
 dotnet tool restore     # CSharpier, pinned in .config/dotnet-tools.json
 npm install             # Prettier and Playwright, pinned in package.json
-scripts/up.ps1          # builds the SPA inside the image; nothing to install for it
+npm --prefix ui install # React and Vite. NOT covered by the line above - see below
+scripts/up.ps1
 ```
+
+**The third line is not optional, and it is not implied by the second.** There are no npm workspaces
+here, deliberately — hoisting would drag Prettier and Playwright into the image build — so a root
+`npm install` never touches `ui/`. `scripts/up.ps1` still works without it, because the image runs its
+own `npm ci`. What silently does not work is everything on the host: `npm --prefix ui run dev` fails
+with `'tsc' is not recognized`, and the pre-commit typecheck gate **skips**, so a broken `.tsx` commits
+freely. The gate now says when it has skipped rather than printing nothing.
 
 **One exception to "nothing else", and it is the only one.** `scripts/e2e.ps1` needs a browser binary
 that `npm install` does not fetch:

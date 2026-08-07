@@ -49,9 +49,15 @@ if ($exitCode -ne 0) {
 Write-Host 'pre-commit: build clean.'
 
 # The SPA has its own compiler, and dotnet build is blind to it - after TM-009 a broken .tsx is
-# exactly the "definitely broken" this gate exists to stop. Skipped silently when ui/ is absent or its
-# dependencies are not installed, the same graceful degradation as the no-solution branch above.
-if (-not (Test-Path 'ui/package.json') -or -not (Test-Path 'ui/node_modules')) {
+# exactly the "definitely broken" this gate exists to stop.
+if (-not (Test-Path 'ui/package.json')) {
+    exit 0
+}
+
+# Says so rather than skipping quietly. Root `npm install` does not reach ui/ - there are no npm
+# workspaces here - so on a fresh clone this gate is off, and silence would read as a pass.
+if (-not (Test-Path 'ui/node_modules')) {
+    Write-Host 'pre-commit: ui types NOT checked - ui/node_modules is missing. Run npm --prefix ui install.'
     exit 0
 }
 
