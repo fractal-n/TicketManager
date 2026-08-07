@@ -47,4 +47,27 @@ if ($exitCode -ne 0) {
 }
 
 Write-Host 'pre-commit: build clean.'
+
+# The SPA has its own compiler, and dotnet build is blind to it - after TM-009 a broken .tsx is
+# exactly the "definitely broken" this gate exists to stop. Skipped silently when ui/ is absent or its
+# dependencies are not installed, the same graceful degradation as the no-solution branch above.
+if (-not (Test-Path 'ui/package.json') -or -not (Test-Path 'ui/node_modules')) {
+    exit 0
+}
+
+# tsc --noEmit, not the Vite build. A type error is the failure worth blocking on and costs a few
+# seconds; a bundling failure is caught by `docker compose build`, and paying for it on every commit
+# is the latency this gate's own header says it is avoiding. Playwright is not run here either - a
+# commit gate must not require Docker.
+Write-Host 'pre-commit: typechecking ui...'
+$uiOutput = npm --prefix ui run typecheck 2>&1
+$uiExitCode = $LASTEXITCODE
+
+if ($uiExitCode -ne 0) {
+    [Console]::Error.WriteLine('pre-commit: UI TYPECHECK FAILED - commit blocked.')
+    [Console]::Error.WriteLine(($uiOutput | Select-Object -Last 40 | Out-String))
+    exit 2
+}
+
+Write-Host 'pre-commit: ui types clean.'
 exit 0
