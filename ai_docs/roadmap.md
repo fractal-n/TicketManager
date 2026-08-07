@@ -31,12 +31,14 @@ and drags the plumbing it actually needs behind it.
 
 **The numbers below are positions, not reservations.** A unit's actual key comes from the directory
 listing in `ai_docs/` when the work starts — `.claude/skills/rpiv/SKILL.md` takes the highest existing
-key and adds one. The two agree today because nothing has been skipped, and **TM-008, the UI, is the
-one that might be**: if it is deferred, the next unit created takes its key and everything below
-shifts up by one. Follow the directory, not this list, and renumber here when it happens.
+key and adds one. **TM-009, the UI, is the one that might be skipped**: if it is, the next unit
+created takes its key and everything below shifts up by one. Follow the directory, not this list, and
+renumber here when it happens.
 
-That is not hypothetical — it has already happened once. TM-007 was the React UI until the Scalar
-documentation gap was measured and took the slot ahead of it.
+That is not hypothetical — **it has now happened twice, to the same unit.** The React UI was TM-007
+until the Scalar documentation gap was measured and took the slot ahead of it, then TM-008 until
+end-to-end verification did the same. Being passed over twice is itself the signal: each time, the
+unit that overtook it could be finished with evidence, and this one cannot.
 
 ### TM-001 — Foundation ✅ done
 
@@ -98,7 +100,7 @@ tests.
 **It added two endpoints the roadmap did not name**, because without them the exit criterion was
 unmeetable — after auth ships, login, dev-token, `/health` and `/alive` are all still anonymous, so
 there was nothing for a token to open. `GET /api/v1/auth/me` proves `sub` survives the round trip;
-`GET /api/v1/users` was already in the endpoint map, puts a real query behind auth, and feeds TM-008's
+`GET /api/v1/users` was already in the endpoint map, puts a real query behind auth, and feeds TM-009's
 switcher.
 
 Its real yield was three defects that **no amount of reading would have found**, two of them caught
@@ -255,19 +257,7 @@ in [development-guide.md](../docs/development-guide.md) and the run-and-verify s
 conclusion stands on a better fact: those enums carry no `///` at all, so enabling Domain would emit an
 XML file with nothing in it.
 
-### TM-008 — React UI
-
-Vite, the four screens from `mockups/`, the design tokens lifted from `styles.css`, the auth flow
-including sign out and the dev-only user switcher, and cross-column drag as a plain status transition.
-
-**Out:** within-column reordering. There is no rank field, deliberately.
-
-**Reassess before starting.** The backend is the stated focus, and a UI adds a toolchain and a second
-test tier. If the API is demonstrable through Scalar and the mockups, this may be worth deferring
-indefinitely — that is a real option, not a failure. TM-007 makes that option stronger, not weaker: a
-documented Scalar page is most of what a UI would have demonstrated.
-
-### TM-009 — End-to-end verification
+### TM-008 — End-to-end verification
 
 The first unit whose subject is the **system rather than a feature**. Every unit so far proved its own
 queries against real Postgres, which is what `scripts/verify.ps1` is for. Three things no single unit
@@ -287,7 +277,7 @@ could cover, because each one only becomes checkable once the others exist:
   table cannot express a chain.
 - **A docs sweep against the built system, across all three surfaces documentation lives on.** This is
   the highest-yield item and it is not speculation: TM-002 found four broken contracts `docs/`
-  described, TM-003 another four, TM-004 three more. **Three of six units found documentation that
+  described, TM-003 another four, TM-004 three more. **Three of seven units found documentation that
   could not have worked**, and TM-007 found a fourth kind. Nothing has ever checked all of it at once.
   - **`docs/`** — every command run, every endpoint in the map probed, every claim checked.
   - **The Scalar page** — every endpoint still carrying a `summary` and a `description`, every
@@ -310,14 +300,35 @@ inline claim has been checked against what the code actually does rather than re
 [architecture.md](../docs/architecture.md) non-goals, and findings there would be things you then decide
 not to fix.
 
-**Not dependent on TM-008.** If the UI is deferred, this unit runs against the API alone and loses
-nothing but the UI half of the journey. Do not let a deferred TM-008 block it.
-
 **On the docs sweep and unbuilt features:** `docs/` is allowed to describe a feature ahead of its
 implementation, and which parts are still specification is recorded here and nowhere else —
 [rpiv-workflow.md](../docs/rpiv-workflow.md) § Docs are reconciled once. So the sweep checks that every
 *implemented* claim is true and that every unimplemented one is listed in this file. A claim that is
 neither is the finding.
+
+**It does not need the UI**, which is what its independence was for. The journey covers the API alone
+and loses nothing but the UI half — see TM-009 below, which inherits that half.
+
+### TM-009 — React UI
+
+Vite, the four screens from `mockups/`, the design tokens lifted from `styles.css`, the auth flow
+including sign out and the dev-only user switcher, and cross-column drag as a plain status transition.
+
+**Out:** within-column reordering. There is no rank field, deliberately.
+
+**Reassessed at the start of TM-008, and deferred.** This section used to say *reassess before
+starting*. That check has now been made, so it no longer asks: the answer was to defer. Two reasons.
+TM-007 published the Scalar page, which is most of what a UI would have demonstrated. And a UI's exit
+criteria live in a browser — every unit so far ended in evidence pasted into `validation.md`, and this
+one would have ended in a checklist for a human to work through.
+
+The scope above is unchanged and still current. **It is deferred, not cancelled, and the
+reassessment is closed** — do not re-run it without being asked.
+
+**It inherits the journey's UI half.** TM-008 built `Test-NarrativeJourney` in `scripts/_probe.ps1`
+against the API alone, which is what let it go first. When the UI lands, that function is what it
+extends: the chain, the values carried between steps and the assertions already exist, so the UI half
+is added to a working journey rather than written as a new one.
 
 ## The live demo slice — TM-010 Comments, then TM-011 Labels
 
@@ -376,6 +387,11 @@ observation. `CLAUDE.md` sends every session here before it starts a unit, so st
 nowhere else — `docs/` carries no status markers, deliberately. Seven files repeating what one file
 already says is how the two drift apart.
 
+- **The React UI and end-to-end verification were swapped**, so verification took the TM-008 key and
+  the UI moved to TM-009. Recorded here as well as in both sections, because a reader who arrives via
+  a directory listing sees `TM-008-end-to-end-verification/` and needs to know that is deliberate
+  rather than a misfiled unit. The reassessment TM-009 used to ask for is **closed** — do not re-open
+  it unprompted.
 - **`code-reviewer` resolves as a `subagent_type`.** Confirmed in TM-002. Note retired.
 - **OTLP reaches the dashboard and renders.** Confirmed by eye at the close of TM-003, which is the
   only way it can be: the dashboard is a browser UI with no query API, so an agent can prove the
