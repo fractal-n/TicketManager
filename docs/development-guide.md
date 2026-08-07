@@ -103,6 +103,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/up.ps1
 
 **Why `powershell` and not `pwsh`:** `pwsh` is PowerShell 7, and it is **not present on a stock Windows install**. `powershell.exe` always is. That is why 5.1 is the floor and why the hooks in `.claude/settings.json` name `powershell` — an earlier revision called `pwsh`, and on a machine without it all three hooks failed silently, so the format-on-write and the pre-commit build gate were both configured and doing nothing for the length of a unit of work. A missing interpreter does not announce itself.
 
+**And `Write-Host` is not `stdout` — until it is.** PowerShell keeps them apart: `Write-Host` goes to
+the host and `Write-Output` to the success stream, so inside PowerShell `$t = scripts/token.ps1`
+captures the token *alone*. Run the same script from bash and both land on the process's stdout, so a
+naive `$(…)` capture picks up the chatter too:
+
+```bash
+TOKEN=$(powershell … -File scripts/token.ps1)          # 372 chars - "token: copied to clipboard." included
+TOKEN=$(powershell … -File scripts/token.ps1 | tail -1) # 345 chars - the token
+```
+
+The first form produces a malformed `Authorization` header, and the API answers `401` on a read and
+`400` on a transition — neither of which points at the token. It cost real time once. Any script here
+that prints progress alongside a value needs `tail -1` from a non-PowerShell shell.
+
 The practical constraint that follows: **no 7-only syntax in a `.ps1`.** No `??`, no `?.`, no ternary, no `-SkipHttpErrorCheck`, no `&&`/`||` chaining. `scripts/_probe.ps1` uses `HttpClient` rather than `Invoke-WebRequest` for exactly this reason — 5.1's cmdlet throws on any non-2xx and has no `-SkipHttpErrorCheck`, so an expected `401` would have to be recovered from an exception. Keep `.ps1` files ASCII too; [coding-standards.md](coding-standards.md) explains what a stray em-dash does to 5.1's parser.
 
 ## Running
@@ -210,7 +224,7 @@ Each script is a thin, predictable wrapper. Exit codes matter — hooks and the 
 | `verify.ps1` | `-Paths <list>` | every probe returned its expected status | any probe failed, or API unreachable | one line per probe: method, path, status, elapsed — paste into `validation.md`. **`-Paths` asserts the status code only**, dropping the table's `BodyContains` and `BodyExcludes`; a body assertion needs a bare run |
 | `migrate.ps1` | `add <Name>` \| `apply` \| `list` | migration succeeded | EF error | migration names applied |
 | `format.ps1` | `-Check` | formatted, or already clean | `-Check` and files need changes | changed file list |
-| `token.ps1` | `-Email <addr>` | token minted | API unreachable, or no such seeded user | the raw token, on stdout **alone** |
+| `token.ps1` | `-Email <addr>` | token minted | API unreachable, or no such seeded user | the raw token on the **success stream**, so `$t = scripts/token.ps1` is clean in PowerShell. From bash the clipboard line shares stdout — pipe through `tail -1`. See above |
 | `e2e.ps1` | `-Grep <pattern>`, `-Headed`, `-BaseUrl` | every browser spec passed | any spec failed, stack down, or Playwright not installed | one line per step, mirroring `verify.ps1`'s chain block — paste into `validation.md` |
 
 `verify.ps1` is the one to understand properly: it is the **only** thing that proves the Postgres queries work, because no test touches the database. Its output is pasted verbatim into `validation.md`. See [testing-guide.md](testing-guide.md) for why the suite is arranged that way.
