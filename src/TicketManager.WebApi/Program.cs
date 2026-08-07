@@ -105,9 +105,21 @@ app.UseSerilogRequestLogging(SerilogSetup.RequestLogging);
 // code - an exception reaching it unhandled would already be a written 500.
 app.UseExceptionHandler();
 
-// Ordering is not negotiable: authentication establishes identity, authorization decides access, and
 // UseStatusCodePages is what gives a 401 a ProblemDetails body instead of an empty response.
 app.UseStatusCodePages();
+
+// Above an EXPLICIT UseRouting, and that is the whole point. WebApplication inserts UseRouting at
+// the head of the pipeline unless it is called here, and StaticFileMiddleware skips any request that
+// already matched an endpoint - so with the implicit ordering the catch-all below has matched every
+// asset first and this line serves nothing. Silently: each asset answers 200 carrying index.html.
+// -> scripts/_probe.ps1, Test-SpaAssets.
+//
+// It is also what makes the bundle anonymous, by position rather than by .AllowAnonymous(): serving
+// here short-circuits before UseAuthorization ever sees the request. -> docs/architecture.md, Auth.
+app.UseStaticFiles();
+app.UseRouting();
+
+// Ordering is not negotiable: authentication establishes identity, authorization decides access.
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -156,8 +168,19 @@ app.MapHealthChecks(
     .AllowAnonymous();
 
 // Without this, an unmatched route 401s (AddAuth's fallback policy), not 404s - misleading
-// docs/ops-runbook.md's "401 on every request" row. {*path} catches a stray /thing.json too.
-app.MapFallback("{*path}", () => Results.NotFound()).AllowAnonymous();
+// docs/ops-runbook.md's "401 on every request" row. Scoped to /api because the SPA row below now
+// answers everything else: unscoped, an API typo would serve index.html with 200 and
+// scripts/verify.ps1's /api/v1/no-such-route probe would pass against a broken API. Both rows sit at
+// int.MaxValue, so the literal segment is what wins here rather than declaration order.
+app.MapFallback("/api/{*path}", () => Results.NotFound()).AllowAnonymous();
+
+// Client-side routing: /board and /issues/TM-7 belong to the SPA, and a refresh on one has to
+// survive. {*path} explicitly rather than the one-argument overload, whose {*path:nonfile} default
+// would leave a dotted path like /thing.json matching nothing and 401ing again.
+//
+// With no wwwroot on disk - every integration test - the file lookup finds nothing and this
+// terminates 404, which is exactly what the single fallback it replaced did.
+app.MapFallbackToFile("{*path}", "index.html").AllowAnonymous();
 
 // StartAsync rather than app.Run(): the bound URLs are only known once listening, and the Listening
 // line below is what tells a reader boot finished rather than stalled.
