@@ -1,12 +1,19 @@
 <Project>
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Required for the Microsoft.OpenApi pin below to bite. A PackageVersion alone does not move a
+         package nothing references directly. -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.10" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.10" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
+    <!-- Transitive of the line above, pinned to lift it off the 2.0.0 that package asks for:
+         GHSA-v5pm-xwqc-g5wc, high, patched in 2.7.5. Drop this pin once Microsoft.AspNetCore.OpenApi
+         floors at 2.7.5 itself. -->
+    <PackageVersion Include="Microsoft.OpenApi" Version="2.7.5" />
     <!-- EF Core is pinned directly, not left to the Npgsql provider's floor. The provider asks only
          for 10.0.4, which would leave the runtime a patch behind the 10.0.10 design package and the
          dotnet-ef tool in .config/dotnet-tools.json. All three move together. -->

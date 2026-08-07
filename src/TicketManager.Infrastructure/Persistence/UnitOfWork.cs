@@ -21,13 +21,11 @@ internal sealed class UnitOfWork(AppDbContext db) : IUnitOfWork
         return result;
     }
 
-    // There is no try/catch above and no explicit RollbackAsync, which reads like an omission and is
-    // not: disposing an EF transaction that was never committed rolls it back, and `await using` runs
-    // that dispose on the exception path. Adding a catch to roll back and rethrow would log or
-    // duplicate nothing useful and would double the exit paths.
+    // No try/catch above and no explicit RollbackAsync: disposing an uncommitted EF transaction
+    // rolls it back, and `await using` runs that dispose on the exception path. A catch here
+    // would duplicate nothing useful.
     //
-    // The rollback is load-bearing rather than tidiness. A hierarchy violation throws out of
-    // Issue.Create after Project.NextIssueKey() has already incremented the tracked project, so
-    // without it a rejected create would consume an issue key. scripts/verify.ps1 probes exactly that
-    // by checking the keys either side of a rejected create are consecutive.
+    // The rollback is load-bearing: Issue.Create can throw after Project.NextIssueKey() already
+    // incremented the tracked project, so without it a rejected create consumes an issue key.
+    // scripts/verify.ps1 checks the keys either side of a rejected create stay consecutive.
 }

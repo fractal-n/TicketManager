@@ -16,14 +16,9 @@ public sealed class AuthService(
     {
         var started = Stopwatch.GetTimestamp();
 
-        // A JSON body may omit either field. System.Text.Json does not enforce non-nullable
-        // reference types, so an absent property binds as null rather than failing - and that null
-        // reaches Trim() in the repository or Pbkdf2() in the hasher and throws, turning the one
-        // endpoint whose job is to answer 401 into a 500. Blank credentials are invalid
-        // credentials, so they take the same path as wrong ones.
-        //
-        // Logged apart from the rejection below because the two mean different things to whoever is
-        // reading: this one is a malformed client request, that one is a credential problem.
+        // System.Text.Json enforces no non-nullable reference types, so an absent field binds as null
+        // rather than failing - reaching Trim()/Pbkdf2() and turning the 401-only endpoint into a 500.
+        // Logged apart from the rejection below: one is a malformed request, the other a credential problem.
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
             logger.LogWarning("Login rejected: the request supplied no email or no password");
@@ -32,10 +27,8 @@ public sealed class AuthService(
 
         var user = await FindActiveAsync(request.Email, ct);
 
-        // Unknown email, deactivated account and wrong password produce one indistinguishable
-        // outcome. Nothing in this stack is hardened - see docs/ops-runbook.md - but the caller
-        // learning which of the three it was buys them nothing and costs the log its monopoly on
-        // the real reason.
+        // Unknown email, deactivated account, and wrong password answer identically - the caller
+        // learning which one cannot help them. -> docs/ops-runbook.md.
         if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
         {
             logger.LogWarning(
@@ -70,16 +63,12 @@ public sealed class AuthService(
             return null;
         }
 
-        // No success line, unlike LoginAsync. This runs once during boot to fill the Listening
-        // stage, and an Information line there would put a sixth entry into a startup log whose
-        // whole design is five discrete stages - saying nothing the Listening line does not already
-        // carry. On the request path the middleware already logs the call. The refusal above stays:
-        // that is the branch a bug hides in.
+        // No success line, unlike LoginAsync: this only runs at boot, and an Information line here would
+        // be a sixth entry in a five-stage startup log. The refusal above stays - that's the branch a bug hides in.
         return Respond(user);
     }
 
-    // A deactivated user is unauthenticatable by every route, not just login. Stated once here so
-    // the two entry points above cannot drift into disagreeing about it.
+    // A deactivated user is unauthenticatable everywhere, not just login - stated once so the two entry points above can't drift.
     private async Task<User?> FindActiveAsync(string email, CancellationToken ct)
     {
         var user = await users.GetByEmailAsync(email, ct);

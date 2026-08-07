@@ -8,17 +8,15 @@ using Microsoft.Extensions.Logging;
 
 namespace TicketManager.Infrastructure.Persistence;
 
-// Stages two to four of the boot sequence in docs/ops-runbook.md: reach the database, apply
-// migrations by name, seed. Runs to completion before the server starts listening, so a failure here
-// is a container that never accepted a request rather than one serving a half-built schema.
+// Stages two-to-four of the boot sequence (docs/ops-runbook.md). Runs to completion before the
+// server listens, so a failure here means no request was ever served against a half-built schema.
 public static class DatabaseStartup
 {
     private const int MaxConnectionAttempts = 10;
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
-    // Returns false when a stage failed, which the caller turns into a non-zero exit. It does not
-    // rethrow: the exception is already logged here with its stage name, and bubbling it would print
-    // the same stack a second time.
+    // Returns false on failure (caller exits non-zero) rather than rethrowing: the catch below
+    // already logs the exception with its stage name.
     public static async Task<bool> TryRunAsync(IServiceProvider services, CancellationToken ct)
     {
         await using var scope = services.CreateAsyncScope();
@@ -43,9 +41,7 @@ public static class DatabaseStartup
         }
         catch (Exception exception)
         {
-            // Logged exactly once, here, and deliberately not rethrown. The stage name is the whole
-            // diagnostic - "how far did it get" - and letting the host bubble the same exception
-            // would print the identical stack a second time, which docs/coding-standards.md bans.
+            // Logged exactly once, here (docs/coding-standards.md); the stage name is the diagnostic.
             logger.LogCritical(exception, "Startup failed at stage {Stage}", stage);
             return false;
         }
@@ -56,9 +52,9 @@ public static class DatabaseStartup
         var started = Stopwatch.GetTimestamp();
         var connection = db.Database.GetDbConnection();
 
-        // depends_on: service_healthy already gates on pg_isready, so this loop is for the window
-        // where Postgres accepts connections but has not finished recovery. Nothing is swallowed:
-        // the last failure becomes the inner exception, which is where the real cause lives.
+        // depends_on: service_healthy already gates on pg_isready; this loop covers the window
+        // where Postgres accepts connections but hasn't finished recovery. Last failure becomes
+        // the inner exception below.
         Exception? lastFailure = null;
 
         for (var attempt = 1; attempt <= MaxConnectionAttempts; attempt++)
@@ -115,9 +111,8 @@ public static class DatabaseStartup
             return;
         }
 
-        // Applied one at a time rather than through a single Database.MigrateAsync call. That is the
-        // only way the failure names the migration, and docs/ops-runbook.md is explicit that
-        // "migration failed" is not diagnosable while "AddIssueLabels failed" is.
+        // Applied one at a time, not via a single MigrateAsync call, so a failure names the
+        // migration (docs/ops-runbook.md).
         var migrator = db.Database.GetService<IMigrator>();
 
         foreach (var migration in pending)

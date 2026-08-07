@@ -11,9 +11,8 @@ public sealed class User
     public string PasswordHash { get; private set; } = null!;
     public bool IsActive { get; private set; }
 
-    // The id is supplied rather than generated here. There is no registration endpoint — every user
-    // comes from the seeder — and a stable id keeps assignee and reporter references identical
-    // across a volume reset, which is what makes seeded evidence reproducible.
+    // No registration endpoint exists - every user comes from the seeder. The id is supplied,
+    // not generated, so it stays stable across a volume reset for reproducible seeded evidence.
     public static User Create(Guid id, string email, string displayName, string passwordHash) =>
         new()
         {

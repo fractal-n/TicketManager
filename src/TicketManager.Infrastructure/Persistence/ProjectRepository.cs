@@ -8,24 +8,20 @@ internal sealed class ProjectRepository(AppDbContext db) : IProjectRepository
 {
     public async Task<Project?> GetByKeyForUpdateAsync(string key, CancellationToken ct)
     {
-        // Normalised here for the reason IssueRepository gives: Project.Create stores the key
-        // upper-cased, so a request carrying "tm" names a project that exists.
+        // Project.Create stores the key upper-cased, so a request carrying "tm" must normalise
+        // to match.
         var normalised = key.Trim().ToUpperInvariant();
 
-        // FromSql, NEVER FromSqlRaw. This overload takes a FormattableString and emits a bound
-        // parameter; the raw one takes a string and would concatenate `normalised` - a value that
-        // arrived in a request body - straight into the statement text. The names differ by three
-        // characters, both compile, and both look identical at this call site.
-        // -> CLAUDE.md rule 10, docs/coding-standards.md § Security.
+        // FromSql, NEVER FromSqlRaw: this overload emits a bound parameter, the raw one would
+        // concatenate `normalised` (a request-body value) into the statement text. Both compile,
+        // both look identical here. -> CLAUDE.md rule 10, docs/coding-standards.md § Security.
         //
-        // ToListAsync rather than FirstOrDefaultAsync: composing any LINQ operator onto raw SQL makes
-        // EF wrap it as SELECT ... FROM (<raw>) AS t LIMIT 1, which changes the scope FOR UPDATE
-        // applies to. Uncomposed, the statement reaches Postgres verbatim. `key` is uniquely indexed,
-        // so at most one row returns and taking the first in memory costs nothing.
+        // ToListAsync, not FirstOrDefaultAsync: composing LINQ onto raw SQL makes EF wrap it as
+        // SELECT ... FROM (<raw>) AS t LIMIT 1, changing what FOR UPDATE locks. Uncomposed, the
+        // statement reaches Postgres verbatim; `key` is uniquely indexed so at most one row returns.
         //
-        // Tracked, which is what makes this worth doing at all: the caller mutates the returned entity
-        // through Project.NextIssueKey() and the increment has to be part of the same SaveChangesAsync
-        // as the issue insert.
+        // Tracked, which is what makes this worth doing: the caller mutates the entity through
+        // Project.NextIssueKey(), and the increment must share the issue insert's SaveChangesAsync.
         var locked = await db
             .Projects.FromSql($"SELECT * FROM projects WHERE key = {normalised} FOR UPDATE")
             .ToListAsync(ct);
@@ -37,9 +33,8 @@ internal sealed class ProjectRepository(AppDbContext db) : IProjectRepository
     {
         var normalised = key.Trim().ToUpperInvariant();
 
-        // Plain LINQ and AsNoTracking, unlike the method above: there is no sequence to protect here,
-        // so there is no FOR UPDATE to keep out of a composed query and nothing for the change tracker
-        // to hold. Reusing the locking read for a board load would serialise every create behind it.
+        // Plain LINQ and AsNoTracking, unlike above: nothing here needs FOR UPDATE, and reusing
+        // the locking read for a board load would serialise every create behind it.
         return await db
             .Projects.AsNoTracking()
             .FirstOrDefaultAsync(project => project.Key == normalised, ct);

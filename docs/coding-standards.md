@@ -172,16 +172,31 @@ Each states a constraint or consequence the surrounding code cannot show: a corr
 
 **Why this is economic, not stylistic.** A comment is read by every agent on every read of that file, forever. A 40-line explanatory header on a 60-line file permanently doubles the cost of touching it — the same asymmetry that caps `CLAUDE.md` at 150 lines. Verbosity here is not untidiness, it is a recurring tax.
 
-### XML doc comments are published, and only under four conditions
+### A correct "why" can still be too long
+
+The test above decides *whether* to write a comment. It says nothing about *how much*, and that is the gap this codebase actually fell through — every over-long block here passed the why-not-what rule and was still three times the length it needed. Four defaults:
+
+- **One line beats a paragraph.** A `//` block over **four lines** needs a reason to be that long.
+- **Say it once.** A rule that lives in `docs/` gets a pointer (`-> docs/coding-standards.md § Security`), never a restatement.
+- **Do not narrate your own reasoning.** How a conclusion was reached, what was measured, which alternatives lost — that is `ai_docs/`. The file keeps the conclusion.
+- **Do not annotate the fix.** A comment explaining what was just corrected is a tombstone; git holds it.
+
+**The bar:** `//` lines under **10%** of a file, counted with `grep -cE '^\s*//[^/]'`. Above that, cut or justify.
+
+Two things the number does not cover. It is meaningless **below about 50 lines** — a three-line comment in a twelve-line file is 25% and probably right — so on a small file the four-line block rule is the only one that applies. And it does not apply to `///` at all: that is published output, measured by whether the served document is complete.
+
+### XML doc comments are published, and only under six conditions
 
 **A `///` comment is the one place to be generous** — endpoint handlers and the request/response records in `Application` — because it becomes the prose Scalar renders. Never on private helpers, where it costs tokens and produces nothing.
 
-That was written before any of it was true. Until TM-007 every `///` in this repository was dead text: `/openapi/v1.json` served 12 operations with **zero** summaries and **zero** descriptions. Four things have to hold, each measured by changing one and re-reading the served document:
+That was written before any of it was true. Until TM-007 every `///` in this repository was dead text: `/openapi/v1.json` served 12 operations with **zero** summaries and **zero** descriptions. Six things have to hold — the first four measured by changing one and re-reading the served document, the last two found by TM-008 the same way:
 
 1. **`GenerateDocumentationFile` is set in `WebApi` *and* `Application`**, for two different reasons. C# parses `///` into the syntax tree only while documentation mode is on, which is what the WebApi switch buys. The generator cannot see a referenced project's syntax trees at all, so `Application`'s compiled `.xml` is fed in as an `AdditionalFile` by the OpenApi package's own target — which takes it **only from a `ProjectReference`**, transitive ones included. **Enabling only `WebApi` publishes schema prose and no operation prose, which looks complete and is not.**
 2. **A handler is `internal`, not `private`.** The generator walks the semantic model and cannot reach a private method. `internal` is enough.
 3. **One line in `<summary>`, everything else in `<remarks>`.** `<summary>` becomes the operation's label and `<remarks>` its description, so a paragraph in `<summary>` renders as an enormous heading above an empty body.
 4. **No `<para>`.** It leaks the source indentation into the description as leading whitespace *and* strips `<c>`/`<b>` to bare text — the same prose outside a `<para>` publishes `<c>` as Markdown backticks. Separate paragraphs with a blank `///` line instead. `<i>` and `<b>` publish as literal markup in a `<param>`; use word choice for emphasis.
+5. **A multi-line block opens with plain text, not an element.** `<c>Newest</c> when omitted.` published as `before\n        \`Medium\`` — eight leaked spaces, the only such gap in the document. Rewording to `Defaults to <c>Newest</c>.` cleared it; moving the line wrap did **not**, so it is the first line that sets the indent the rest is trimmed against. Same symptom as `<para>`, different trigger, and found the same way — by reading the served document.
+6. **Nothing interrupts the block.** A `//` comment placed between two `///` lines, or between the block and its declaration, **ends the XML comment**: everything above it orphans as `CS1587` and those members vanish from the document. Notes about a doc block go above it, never inside. The build catches this one — it is listed because the edit that causes it looks harmless.
 
 **Sort every published `///` by audience.** This is the rule that is applied while writing and that nothing in the toolchain can check. Consumer-facing prose — what a field means, which status code a mistake produces, what a null does — stays in `///`. Maintainer rationale — why the type is shaped this way, which framework behaviour forced it — moves to a `//` comment beside it. Before TM-007 the two were freely mixed, because nobody could read either; turning the switch on would have published `IssueQuery`'s explanation of `Enum.TryParse` internals to every consumer of the API.
 

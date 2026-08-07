@@ -3,18 +3,13 @@ using TicketManager.Application.Boards;
 
 namespace TicketManager.WebApi.Boards;
 
-// No ILogger, no validation, no try/catch, for the reasons IssueEndpoints.cs states: the per-request
-// line comes from UseSerilogRequestLogging, BoardService validates its own input and throws, and
-// ApiExceptionHandler maps ValidationException and NotFoundException while stamping the traceId.
-//
-// The handler is internal rather than private so the OpenAPI generator can reach it, and its /// is
-// read by a consumer of the API. -> docs/coding-standards.md § Comments.
+// Same reasons as IssueEndpoints.cs: no ILogger, no validation, no try/catch, and the handler is
+// internal, not private, so the OpenAPI generator can reach it. -> docs/coding-standards.md § Comments.
 public static class BoardEndpoints
 {
     public static RouteGroupBuilder MapBoardEndpoints(this IEndpointRouteBuilder app)
     {
-        // RequireAuthorization is redundant against the fallback policy in AddAuth and is kept as
-        // documentation: reading this file alone should say whether the group is protected.
+        // Redundant against the fallback policy in AddAuth; kept so this file alone says whether the group is protected.
         var group = app.MapGroup("/api/v1/boards").WithTags("Boards").RequireAuthorization();
 
         group.MapGet("{projectKey}", GetAsync);

@@ -3,9 +3,8 @@ using TicketManager.Application.Auth;
 
 namespace TicketManager.Infrastructure.Security;
 
-// PBKDF2-SHA256 on the BCL alone. The iteration count and salt are encoded into the result, so
-// raising the cost later leaves every existing row verifiable instead of forcing a reseed. Base64
-// contains no '.', so the separator is unambiguous.
+// PBKDF2-SHA256: iteration count and salt are encoded into the result, so raising the cost later
+// leaves existing rows verifiable instead of forcing a reseed. Base64 has no '.', so it's unambiguous.
 public sealed class PasswordHasher : IPasswordHasher
 {
     private const int Iterations = 100_000;
@@ -33,9 +32,8 @@ public sealed class PasswordHasher : IPasswordHasher
 
     public bool Verify(string password, string hash)
     {
-        // Every field is read back from the stored value rather than from the constants above. That
-        // is the whole point of encoding them: raise Iterations tomorrow and rows written today
-        // still verify, because this re-derives at the cost they were written with.
+        // Every field reads back from the stored value, not the constants above: raise Iterations
+        // tomorrow and rows written today still verify at the cost they were written with.
         var parts = hash.Split('.');
 
         if (
@@ -46,9 +44,8 @@ public sealed class PasswordHasher : IPasswordHasher
             || !TryFromBase64(parts[2], out var expected)
         )
         {
-            // A malformed stored hash is corrupt data, not a caller error - it can only arrive from
-            // the database. Returning false denies the login and leaves the row for a human, where
-            // throwing would turn one bad row into a 500 on a path that has a correct answer.
+            // A malformed hash is corrupt data, not a caller error - it can only come from the
+            // database. Returning false denies the login instead of turning one bad row into a 500.
             return false;
         }
 
@@ -65,8 +62,8 @@ public sealed class PasswordHasher : IPasswordHasher
 
     private static bool TryFromBase64(string value, out byte[] bytes)
     {
-        // Convert.FromBase64String throws on malformed input, and this runs on unvalidated stored
-        // data, so the Try form keeps the branch above a plain boolean rather than a catch.
+        // Try form, not Convert.FromBase64String: this runs on unvalidated stored data, and a plain
+        // boolean here beats a catch.
         var buffer = new byte[(value.Length * 3 / 4) + 3];
 
         if (Convert.TryFromBase64String(value, buffer, out var written) && written > 0)

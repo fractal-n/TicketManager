@@ -106,13 +106,13 @@ Priority is expressed through the `Priority` field, not position. If manual prio
 
 Prefix `/api/v1` as a plain path segment — no versioning package. OpenAPI comes from the built-in `Microsoft.AspNetCore.OpenApi` and is browsed with Scalar.
 
-**The document's prose is generated from `///` comments, and nothing about that is automatic.** Two `.csproj` switches and `internal` handlers are what make it work, and losing any of them leaves a working API behind a blank page — silently, which is why `OpenApiDocumentTests` asserts it. Two schema transformers in `WebApi/Common/` correct what the generator cannot know: `Patched<T>` publishes as its inner type rather than as an empty schema with every property required, and query parameters publish as `q`/`type` rather than the C# property names `[AsParameters]` gives them. → [coding-standards.md](coding-standards.md)
+**The document's prose is generated from `///` comments, and nothing about that is automatic.** Two `.csproj` switches and `internal` handlers are what make it work, and losing any of them leaves a working API behind a blank page — silently, which is why `OpenApiDocumentTests` asserts it. Two transformers in `WebApi/Common/` correct what the generator cannot know: a **schema** transformer publishes `Patched<T>` as its inner type rather than as an empty schema with every property required, and an **operation** transformer publishes query parameters as `q`/`type` rather than the C# property names `[AsParameters]` gives them. Different extensibility points, registered with `AddSchemaTransformer` and `AddOperationTransformer` respectively. → [coding-standards.md](coding-standards.md)
 
 ```
 POST   /api/v1/auth/login                     seeded credentials → JWT
 GET    /api/v1/auth/dev-token   ?email=       Development only; no credentials needed
 GET    /api/v1/auth/me                        the caller, read from the token's claims
-GET    /api/v1/users            GET /api/v1/projects        GET /api/v1/labels
+GET    /api/v1/users            GET /api/v1/projects *      GET /api/v1/labels *
 
 GET    /api/v1/issues        ?q= &type= &status= &assigneeId= &epicId=
                              &label= &priority= &sort= &page= &pageSize=
@@ -123,8 +123,8 @@ PATCH  /api/v1/issues/{key}
 POST   /api/v1/issues/{key}/transition        { toStatus }
 POST   /api/v1/issues/{key}/assign            { assigneeId }
 
-GET    /api/v1/issues/{key}/comments          POST /api/v1/issues/{key}/comments
-PATCH  /api/v1/comments/{id}                  DELETE /api/v1/comments/{id}
+GET    /api/v1/issues/{key}/comments *        POST /api/v1/issues/{key}/comments *
+PATCH  /api/v1/comments/{id} *                DELETE /api/v1/comments/{id} *
 GET    /api/v1/issues/{key}/activity
 
 GET    /api/v1/boards/{projectKey}            columns, each ordered by CreatedAt; no query parameters
@@ -132,6 +132,8 @@ GET    /api/v1/boards/{projectKey}            columns, each ordered by CreatedAt
 GET    /health          readiness, with per-check detail
 GET    /alive           liveness only
 ```
+
+`*` **marks a route with no producer — it 404s today.** `/labels` and the four comment routes arrive with the live-demo slice. `/projects` has no unit and no caller: the board response already carries `projectKey`, so nothing needs it yet. All of them stay listed because this is the shape the API grows into, the same reason `403` and `422` stay in the status-code contract below. Status lives in [roadmap.md](../ai_docs/roadmap.md) § Notes, not here.
 
 ### Contracts
 

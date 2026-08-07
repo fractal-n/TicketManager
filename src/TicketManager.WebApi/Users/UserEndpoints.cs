@@ -4,14 +4,12 @@ using TicketManager.Application.Users;
 
 namespace TicketManager.WebApi.Users;
 
-// The handler is internal rather than private so the OpenAPI generator can reach it, and its /// is
-// read by a consumer of the API. -> docs/coding-standards.md § Comments.
+// The handler is internal, not private, so the OpenAPI generator can reach it. -> docs/coding-standards.md § Comments.
 public static class UserEndpoints
 {
     public static RouteGroupBuilder MapUserEndpoints(this IEndpointRouteBuilder app)
     {
-        // RequireAuthorization is redundant against the fallback policy in AddAuth and is kept as
-        // documentation: reading this file alone should say whether the group is protected.
+        // Redundant against the fallback policy in AddAuth; kept so this file alone says whether the group is protected.
         var group = app.MapGroup("/api/v1/users").WithTags("Users").RequireAuthorization();
 
         group.MapGet("", ListAsync);

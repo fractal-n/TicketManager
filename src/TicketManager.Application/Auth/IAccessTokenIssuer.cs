@@ -5,8 +5,7 @@ namespace TicketManager.Application.Auth;
 /// <summary>Mints an access token for a user. Implemented by Infrastructure, which owns JWT.</summary>
 public interface IAccessTokenIssuer
 {
-    // Synchronous, and takes no CancellationToken: signing is CPU work with no I/O, so an async
-    // signature here would be the gratuitous async docs/coding-standards.md bans by name.
+    // Synchronous: signing is CPU-only, no I/O. -> docs/coding-standards.md § Async.
     AccessToken Issue(User user);
 }
 

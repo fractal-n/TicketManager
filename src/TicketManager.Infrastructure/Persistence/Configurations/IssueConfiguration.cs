@@ -25,9 +25,8 @@ internal sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
 
         builder.Property(issue => issue.ProjectId).HasColumnName("project_id").IsRequired();
 
-        // Enums are stored as their names, not their ordinals. Reading the database directly is a
-        // documented diagnostic step, and `InProgress` answers the question that `2` only postpones.
-        // It also means inserting a value ahead of an enum member cannot silently reinterpret rows.
+        // Stored as names, not ordinals: reading the database directly is a diagnostic step, and
+        // `InProgress` answers what `2` only postpones.
         builder
             .Property(issue => issue.Type)
             .HasColumnName("type")
@@ -80,10 +79,9 @@ internal sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
         // ProjectId alone and groups the rows in memory, and the pair serves a status-filtered search.
         builder.HasIndex(issue => new { issue.ProjectId, issue.Status });
 
-        // No navigation properties on Issue, so each relationship is stated from this side alone.
-        // Restrict throughout rather than EF's convention: a required reference defaults to Cascade,
-        // which would delete every issue in a project along with the project, and every issue a user
-        // ever reported along with the user.
+        // No navigation properties, so each relationship is stated from this side. Restrict
+        // throughout, not EF's convention: a required reference defaults to Cascade, which would
+        // delete every issue in a project (or reported by a user) along with it.
         builder
             .HasOne<Project>()
             .WithMany()

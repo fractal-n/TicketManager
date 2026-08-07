@@ -6,8 +6,7 @@ using TicketManager.Infrastructure.Persistence;
 
 namespace TicketManager.WebApi.Auth;
 
-// Handlers are internal rather than private so the OpenAPI generator can reach them; every /// below
-// is read by a consumer of the API. -> docs/coding-standards.md § Comments.
+// Handlers are internal so the OpenAPI generator can reach them. -> docs/coding-standards.md § Comments.
 public static class AuthEndpoints
 {
     public static RouteGroupBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
@@ -20,12 +19,9 @@ public static class AuthEndpoints
         return group;
     }
 
-    // Registers GET /api/v1/auth/dev-token. Call this only inside an IsDevelopment() check: outside
-    // Development the route must not exist at all, so an unauthenticated caller gets a 404 rather
-    // than a 403. Absent beats forbidden - there is no code path left to misconfigure.
-    //
-    // A // comment rather than a ///, because registration plumbing reaches no consumer: the
-    // generated document describes the route this maps, never the mapping call.
+    // Call only inside an IsDevelopment() check: outside Development the route must not exist at all,
+    // so an unauthenticated caller gets a 404 rather than a 403 - absent beats forbidden. A //
+    // comment, not ///: registration plumbing reaches no consumer of the generated document.
     public static void MapDevTokenEndpoint(this RouteGroupBuilder group) =>
         group.MapGet("dev-token", DevTokenAsync).AllowAnonymous();
 
@@ -47,7 +43,7 @@ public static class AuthEndpoints
     {
         var result = await auth.LoginAsync(request, ct);
 
-        // One outcome for every way login can fail. AuthService already logged which one it was.
+        // AuthService already logged which failure this is.
         return result is null ? TypedResults.Unauthorized() : TypedResults.Ok(result);
     }
 
@@ -79,13 +75,11 @@ public static class AuthEndpoints
         CancellationToken ct
     )
     {
-        // IsNullOrWhiteSpace rather than ??, so a bare `?email=` means the same as no ?email= at all
-        // instead of looking up the empty string and 404ing.
+        // IsNullOrWhiteSpace, not ??: a bare ?email= must mean the same as omitting it, not an empty-string lookup that 404s.
         var target = string.IsNullOrWhiteSpace(email) ? SeedUsers.AdminEmail : email;
         var result = await auth.IssueDevTokenAsync(target, ct);
 
-        // 404 rather than 401: the caller asked for a user that is not there, and this route never
-        // authenticates anyone in the first place.
+        // 404, not 401: this route never authenticates anyone, so a missing user is just not found.
         return result is null ? TypedResults.NotFound() : TypedResults.Ok(result);
     }
 }

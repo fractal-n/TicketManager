@@ -7,19 +7,10 @@ using TicketManager.WebApi.Auth;
 
 namespace TicketManager.WebApi.Issues;
 
-// No ILogger in this file, on purpose. The per-request outcome line comes from
-// UseSerilogRequestLogging in Program.cs and business outcomes are logged in IssueService; an ILogger
-// in a handler would double the line on every request that logs both.
-//
-// No validation here either, and no try/catch. IssueService validates its own input and throws
-// ValidationException, and the domain throws DomainException - ApiExceptionHandler maps both, along
-// with NotFoundException, and stamps the traceId while doing it.
-//
-// The handlers are internal rather than private because the OpenAPI generator walks the semantic
-// model and cannot reach a private method: with private handlers the document publishes schema prose
-// and no operation prose, which looks complete and is not. Every /// below is read by a consumer of
-// the API, so maintainer rationale goes in a // comment instead.
-// -> docs/coding-standards.md § Comments.
+// No ILogger here - the per-request line comes from UseSerilogRequestLogging in Program.cs, and
+// business outcomes are logged in IssueService. No validation or try/catch either: IssueService and
+// the domain throw, and ApiExceptionHandler maps both. Handlers are internal, not private, so the
+// OpenAPI generator can reach them. -> docs/coding-standards.md § Comments.
 public static class IssueEndpoints
 {
     public static RouteGroupBuilder MapIssueEndpoints(this IEndpointRouteBuilder app)

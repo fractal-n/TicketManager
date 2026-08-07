@@ -30,6 +30,32 @@ The same care applies to content: no employer names, internal system or tool nam
 real email addresses. The seeded identities use the reserved `.local` domain precisely so nothing
 here resolves to a real mailbox.
 
+**Both halves of this were observed, not assumed.** TM-008 cloned the repository into an empty
+directory and the clone's `git config user.email` was the machine's work address, exactly as above.
+
+### A machine package feed can hide a vulnerability
+
+`dotnet restore` uses whatever feed the machine is configured with, and a private mirror does not
+always carry the advisory database. On the machine TM-008 ran on:
+
+| Feed | `Microsoft.OpenApi 2.0.0` |
+|---|---|
+| the machine's mirror | no warning |
+| `nuget.org` (what the Docker build uses) | `NU1903`, high severity |
+
+So a **clean `dotnet restore` on the host is not an audit.** Check with the feed named explicitly:
+
+```powershell
+dotnet list src/TicketManager.WebApi/TicketManager.WebApi.csproj package --vulnerable `
+    --include-transitive --source https://api.nuget.org/v3/index.json
+```
+
+This is the NuGet twin of what `.npmrc` fixes for npm, with one difference worth knowing: **nothing
+leaks here.** There is no NuGet lock file in this repository, so no committed file records a feed URL
+the way `package-lock.json` recorded a registry host. The risk is a silenced warning, not a
+disclosure. Adding a committed `nuget.config` would pin the feed — it is not done today because it
+would also override the mirror a machine may genuinely need.
+
 ## Prerequisites
 
 | Tool | Version | Notes |

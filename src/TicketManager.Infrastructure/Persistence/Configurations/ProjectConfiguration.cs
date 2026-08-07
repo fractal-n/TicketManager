@@ -26,9 +26,8 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
             .HasMaxLength(128)
             .IsRequired();
 
-        // The source of every issue key. It is incremented and read back inside the same transaction
-        // as the issue insert, so it is a plain column rather than a database sequence: a Postgres
-        // sequence is non-transactional and would leave gaps on any rollback.
+        // A plain column, not a Postgres sequence: it's incremented and read back inside the same
+        // transaction as the issue insert, and a sequence is non-transactional (gaps on rollback).
         builder
             .Property(project => project.IssueSequence)
             .HasColumnName("issue_sequence")

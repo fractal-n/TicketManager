@@ -30,11 +30,8 @@ public sealed class Issue
 {
     private Issue() { } // EF materialisation
 
-    // The column widths are set from these rather than repeating the numbers in
-    // IssueConfiguration, and request validation checks against the same constants. All three have to
-    // agree or the rule in docs/coding-standards.md § Security is unenforceable: bounding input to
-    // match the column only works if there is one number. Neither is enforced here - Create leaves
-    // shape to request validation, for the reason it gives.
+    // IssueConfiguration and request validation both read these constants rather than repeating
+    // the numbers - see docs/coding-standards.md § Bad input gets a 400, not a 500.
     public const int KeyMaxLength = 20;
     public const int TitleMaxLength = 256;
 
@@ -66,12 +63,9 @@ public sealed class Issue
         DateTimeOffset now
     )
     {
-        // No emptiness check on title. Request validation owns that and returns 400; repeating it
-        // here would give the same input two different status codes depending on which layer
-        // happened to catch it first.
-        //
-        // parentType is passed in rather than looked up: the hierarchy rule belongs to the domain,
-        // but loading the parent is I/O. The caller resolves it, we judge it.
+        // No emptiness check on title: request validation owns that and returns 400.
+        // parentType is passed in, not looked up - the hierarchy rule is domain logic, but
+        // loading the parent is I/O, which the caller owns.
         IssueHierarchy.EnsureValidParent(type, parentType);
 
         return new Issue
@@ -118,10 +112,9 @@ public sealed class Issue
         DateTimeOffset now
     )
     {
-        // No emptiness or length check on title, and no comparison against the current values to
-        // decide whether anything changed. Both belong to the caller, for the reason Create gives:
-        // request validation owns shape, and the service needs the per-field diff anyway to write one
-        // Activity row per changed field.
+        // No emptiness/length check, and no diff against current values - both belong to the
+        // caller, for the reason Create gives. The service needs the per-field diff anyway, to
+        // write one Activity row per changed field.
         Title = title.Trim();
         Description = description;
         Priority = priority;
@@ -130,6 +123,5 @@ public sealed class Issue
     }
 }
 
-// No IssueRank type, and no Rank property above. Board columns and the backlog order by CreatedAt
-// with Id as tiebreaker - see architecture.md, Ordering, for why manual within-column ordering is
-// deliberately absent from a Kanban board.
+// No IssueRank type: board and backlog order by CreatedAt with Id as tiebreaker.
+// See architecture.md § Ordering.

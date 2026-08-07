@@ -129,11 +129,9 @@ public static class DependencyInjection
                 };
             });
 
-        // Authenticated by default, per docs/architecture.md. A fallback policy rather than a
-        // RequireAuthorization() per group, because it makes a *new* endpoint protected until
-        // someone opts it out - the safe direction for the mistake to fall. Every carve-out says so
-        // explicitly in Program.cs, and there are more of them than architecture.md's list of four:
-        // OpenAPI, Scalar and the catch-all that keeps an unknown URL a 404 all need it too.
+        // Authenticated by default, per docs/architecture.md: a fallback policy, not
+        // RequireAuthorization() per group, so a *new* endpoint is protected until it opts out -
+        // the safe direction for the mistake to fall. Carve-outs are explicit in Program.cs.
         services.AddAuthorization(authorization =>
             authorization.FallbackPolicy = new AuthorizationPolicyBuilder()
                 .RequireAuthenticatedUser()

@@ -5,8 +5,7 @@ using TicketManager.Infrastructure.Persistence;
 
 namespace TicketManager.Infrastructure.Health;
 
-// No description on the healthy path: HealthResponseWriter omits `detail` when a check has nothing
-// to say, which is the shape docs/ops-runbook.md publishes.
+// No description on the healthy path: HealthResponseWriter omits `detail` (docs/ops-runbook.md).
 internal sealed class DatabaseHealthCheck(AppDbContext db) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(
@@ -22,8 +21,7 @@ internal sealed class DatabaseHealthCheck(AppDbContext db) : IHealthCheck
         }
         catch (DbException exception)
         {
-            // Returned rather than logged. A failing check is reported through /health, and logging
-            // it here would write the same line every five seconds for as long as Postgres is down.
+            // Returned, not logged: /health reports this, and logging would repeat every 5s while down.
             return HealthCheckResult.Unhealthy(exception.Message, exception);
         }
     }

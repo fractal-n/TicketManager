@@ -27,10 +27,8 @@ internal sealed class MigrationsHealthCheck(AppDbContext db) : IHealthCheck
         }
         catch (DbException exception)
         {
-            // Same reason as DatabaseHealthCheck: left to bubble, the framework reports Unhealthy but
-            // also logs the exception, and the compose probe runs every five seconds. All three
-            // checks have to swallow a down database identically or an outage floods the log through
-            // whichever one forgot to.
+            // Same reason as DatabaseHealthCheck: all three checks must swallow a down database
+            // identically, or an outage floods the log through whichever one forgot to.
             return HealthCheckResult.Unhealthy(exception.Message, exception);
         }
     }

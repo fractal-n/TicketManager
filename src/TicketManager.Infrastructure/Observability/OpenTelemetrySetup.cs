@@ -6,9 +6,8 @@ using OpenTelemetry.Trace;
 
 namespace TicketManager.Infrastructure.Observability;
 
-// Traces and metrics over OTLP to the standalone Aspire dashboard. This is the human channel: rich,
-// but a browser UI with no query API, which is why the console and file sinks are not redundant with
-// it. See docs/ops-runbook.md.
+// Traces/metrics over OTLP to the standalone Aspire dashboard - the human channel, a browser UI
+// with no query API. See docs/ops-runbook.md.
 public static class OpenTelemetrySetup
 {
     public static IServiceCollection AddObservability(
@@ -16,10 +15,8 @@ public static class OpenTelemetrySetup
         IConfiguration configuration
     )
     {
-        // The exporter reads OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_SERVICE_NAME itself; this only
-        // asks whether anything is listening. Compose sets it, the test host and a bare `dotnet run`
-        // do not, so neither spends every request retrying a connection to a collector that is not
-        // there.
+        // The exporter reads OTEL_EXPORTER_OTLP_ENDPOINT/OTEL_SERVICE_NAME itself; this only checks
+        // whether anything is listening, so the test host and a bare `dotnet run` skip it.
         if (string.IsNullOrWhiteSpace(configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
         {
             return services;

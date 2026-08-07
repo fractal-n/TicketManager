@@ -8,10 +8,8 @@ internal sealed class UserRepository(AppDbContext db) : IUserRepository
 {
     public async Task<User?> GetByEmailAsync(string email, CancellationToken ct)
     {
-        // Normalised here, in C#, never in the predicate. User.Create already stores trimmed
-        // lower-invariant, so the column needs no function applied to it - and a ToLower() inside a
-        // Where is the EF translation failure docs/ops-runbook.md names as the classic. It would
-        // also discard the unique index on email.
+        // Normalised in C#, never in the predicate: ToLower() inside a Where fails EF translation
+        // (docs/ops-runbook.md) and would discard the unique index on email.
         var normalised = email.Trim().ToLowerInvariant();
 
         return await db
@@ -19,8 +17,7 @@ internal sealed class UserRepository(AppDbContext db) : IUserRepository
             .FirstOrDefaultAsync(user => user.Email == normalised, ct);
     }
 
-    // No AsNoTracking: AnyAsync projects to an EXISTS and materialises no entity, so there is nothing
-    // for the change tracker to hold.
+    // No AsNoTracking: AnyAsync projects to EXISTS and materialises no entity to track.
     public async Task<bool> ExistsAsync(Guid id, CancellationToken ct) =>
         await db.Users.AnyAsync(user => user.Id == id, ct);
 
@@ -28,8 +25,8 @@ internal sealed class UserRepository(AppDbContext db) : IUserRepository
         await db
             .Users.AsNoTracking()
             .OrderBy(user => user.DisplayName)
-            // Unique tiebreaker - display name is not unique, and an order that is not total is the
-            // paging bug no mocked repository can reveal.
+            // Unique tiebreaker: DisplayName isn't unique, and a non-total order is a paging bug
+            // no mocked repository can reveal.
             .ThenBy(user => user.Id)
             .ToListAsync(ct);
 }

@@ -114,9 +114,8 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
             // Postgres on first resolve. Nothing in these tests needs it.
             RemoveService<AppDbContext>(services);
 
-            // A hosted service starting mid-test does work nobody asked for and produces
-            // failures that look like product bugs.
-            RemoveHostedService<SeedHostedService>(services);
+            // No hosted service exists here yet. RemoveHostedService below is the shape for
+            // when one does.
         });
     }
 
@@ -136,6 +135,7 @@ public class CustomWebApplicationFactory<TProgram> : WebApplicationFactory<TProg
             services.Remove(d);
     }
 
+    // Unused today. Delete it if that is still true when you copy this file.
     private static void RemoveHostedService<THostedService>(IServiceCollection services)
         where THostedService : class, IHostedService
     {

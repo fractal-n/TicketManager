@@ -1,13 +1,8 @@
-# Smokes the running API and prints one line per probe: method, path, status, elapsed. Paste the
-# output verbatim into validation.md - it is the only proof the Postgres queries work, because no
-# test touches the database.
+# Smokes the running API, one line per probe. Pasted verbatim into validation.md - the only proof the
+# Postgres queries work, because no test touches the database. Never prints a token.
 #
-# No token is ever printed. This output goes straight into an artifact, and docs/ops-runbook.md is
-# explicit that a token must not.
-#
-# Re-runnable by design. Every mutating probe either restores the state it changed or targets a row
-# whose state it cannot change, so a second run reports the same statuses as the first. Creates are
-# the exception and accumulate deliberately: a new key each run is the issue sequence working.
+# Re-runnable: every mutating probe either restores what it changed or owns the row it changed.
+# Creates accumulate deliberately.
 
 [CmdletBinding()]
 param(
@@ -46,42 +41,21 @@ $badHierarchyBody = '{"projectKey":"TM","type":"Epic","title":"Bad parent","pare
 $noTitleBody = '{"projectKey":"TM","type":"Task"}'
 $unknownProjectBody = '{"projectKey":"ZZ","type":"Task","title":"No such project"}'
 
-# The injection probe, and the status code is the whole assertion. Five characters, so it clears the
-# ten-character projectKey bound and genuinely reaches the SQL in ProjectRepository.
-#
-# Concatenated, the -- comments out the rest of the statement: the query degrades to
-# WHERE key = 'TM', matches the real project, and the create SUCCEEDS with 201.
-# Parameterised, the value is bound and Postgres looks for a project literally keyed TM'-- , finds
-# none, and the answer is 404.
-#
-# So 404 means the parameter was bound and 201 means it was not. Opposite outcomes, not a nuance.
+# The status code is the whole assertion. Concatenated, the -- truncates the statement to
+# WHERE key = 'TM' and the create SUCCEEDS with 201. Parameterised, Postgres looks for a project
+# literally keyed TM'-- and answers 404. So 404 means bound, 201 means not.
 $injectionBody = '{"projectKey":"TM''--","type":"Task","title":"Injection probe"}'
 
-# Expected status belongs to the probe rather than being assumed 200, which is what lets the
-# unauthenticated 401 below be an assertion instead of a failure. BodyContains is asserted only when
-# present, and is what turns "the endpoint answered" into "the endpoint answered correctly" - a
-# transition returning 200 while writing nothing to Postgres is the failure this catches.
-#
-# BodyExcludes is the half a filter needs. A filter's failure mode is returning a row it should have
-# left out, and a presence-only assertion cannot see that: ?status=Done returning every issue in the
-# project satisfies BodyContains '"status":"Done"' perfectly.
+# Expect belongs to the probe, so a 401 is an assertion rather than a failure. BodyExcludes is the
+# half a filter needs: ?status=Done returning EVERY issue still satisfies BodyContains.
 $probes = @(
     [pscustomobject]@{ Method = 'GET'; Path = '/alive'; Expect = 200; Auth = $false; Body = $null }
     [pscustomobject]@{ Method = 'GET'; Path = '/health'; Expect = 200; Auth = $false; Body = $null }
-    # The status alone proved only that a document is served, not that it says anything. Everything
-    # that gives it prose is invisible at the call site - GenerateDocumentationFile in two .csproj
-    # files, `internal` rather than `private` handlers, two transformers - and losing any of them
-    # leaves a working API behind a blank Scalar page.
+    # Reads the PUBLISHED document, unlike OpenApiDocumentTests which reads it in-process - so this is
+    # the half that catches the .xml being dropped from the publish output.
     #
-    # Not redundant with OpenApiDocumentTests, which reads the same document in-process: this reads
-    # the PUBLISHED container, so it is the half that would catch the .xml being dropped from the
-    # publish output. BodyExcludes carries the editorial rule - `Enum.TryParse` is maintainer
-    # rationale that moved to a // comment, and shipping it again means a /// went to the wrong
-    # audience.
-    #
-    # Note the space after each colon. This is the ONE endpoint here that serves indented JSON - the
-    # OpenAPI writer pretty-prints, while every API response below is compact - so the '"key":"TM-11"'
-    # form used everywhere else silently matches nothing against this body.
+    # Needles carry a space after each colon: this is the ONE endpoint here serving indented JSON, so
+    # the compact '"key":"TM-11"' form used everywhere else matches nothing against it.
     [pscustomobject]@{ Method = 'GET'; Path = '/openapi/v1.json'; Expect = 200; Auth = $false; Body = $null; BodyContains = @('"summary": "Searches issues, with filtering, sorting and paging."', '"description": "Free text, matched case-insensitively against the title and the key."', '"name": "assigneeId"'); BodyExcludes = @('Enum.TryParse', '<para>') }
     # The unit's exit criterion: an absent token is refused, the same request with one is not.
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/users'; Expect = 401; Auth = $false; Body = $null }
@@ -411,6 +385,37 @@ if ($token -and -not $Paths) {
             'GET', 'board columns and row order', ("status $($board.Status)"), $verdict
     )
     Write-Host ('       {0}' -f $board.Columns)
+
+    # Last: it creates a Task, and Test-PagingDisjoint above walks nine rows of a type=Task filter.
+    # Every step's value is printed, because "each step consumed the previous one" is only readable
+    # if the values are on the page.
+    $journey = Test-NarrativeJourney -BaseUrl $BaseUrl
+
+    $verdict = 'ok'
+    if (-not $journey.Ok) {
+        if ($journey.Reached -lt 10) {
+            # A short run and a failed run are different findings.
+            $verdict = 'FAIL stopped after {0} of 10 steps' -f $journey.Reached
+        }
+        else {
+            $verdict = 'FAIL a step did not consume the previous one'
+        }
+        $failed++
+    }
+
+    Write-Host ''
+    Write-Host (
+        '{0,-6} {1,-38} {2}  {3}' -f
+            'CHAIN', 'narrative journey, login to activity', ("$($journey.Reached)/10 steps"), $verdict
+    )
+
+    foreach ($step in $journey.Steps) {
+        $mark = 'ok  '
+        if (-not $step.Ok) {
+            $mark = 'FAIL'
+        }
+        Write-Host ('       {0} {1,-18} {2}' -f $mark, $step.Name, $step.Detail)
+    }
 }
 
 if ($failed -gt 0) {

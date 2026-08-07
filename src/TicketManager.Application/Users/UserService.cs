@@ -17,9 +17,8 @@ public sealed class UserService(IUserRepository users, ILogger<UserService> logg
             Stopwatch.GetElapsedTime(started).TotalMilliseconds
         );
 
-        // Enveloped even though nothing pages this: there is no registration endpoint, so the set is
-        // whatever the seeder wrote. docs/architecture.md makes the envelope unconditional across
-        // list responses so a client writes one unwrapping helper rather than one per endpoint.
+        // Enveloped even though nothing pages this - the envelope is unconditional across list
+        // responses. -> docs/architecture.md.
         return new PagedResponse<UserResponse>(items, 1, items.Count, items.Count);
     }
 }

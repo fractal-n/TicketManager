@@ -232,16 +232,10 @@ function Get-CreatedIssueKey {
 
 # Walks the pages of one filtered search and reports whether they partition the result set.
 #
-# This is TM-006's exit criterion and it cannot be a row in verify.ps1's table: it needs several
-# responses compared against each other rather than one body inspected. Skip/Take over a sort that is
-# not a total order silently returns the same row on two pages and drops another entirely, and nothing
-# in the test suite can see it - the repository is mocked, so LINQ-to-Objects happens to be stable
-# where Postgres promises nothing.
-#
-# sort=Priority is the deliberate choice rather than a neutral one. Priority has four distinct values
-# across a dozen-plus rows, so a missing ThenBy(Id) reorders ties on nearly every request; sort=Newest
-# over timestamps that are all distinct would pass against an implementation with no tiebreaker at all,
-# which is the same trap a sequential create probe falls into for issue keys.
+# Skip/Take over a sort that is not a total order silently repeats one row and drops another, and no
+# test can see it - the repository is mocked. sort=Priority is deliberate: its four values mean a
+# missing ThenBy(Id) reorders ties constantly, where sort=Newest over distinct timestamps would pass
+# with no tiebreaker at all.
 function Test-PagingDisjoint {
     param(
         [Parameter(Mandatory = $true)][string]$BaseUrl,
@@ -299,15 +293,9 @@ function Test-PagingDisjoint {
 
 # Reads a whole sorted result and checks the sequence is genuinely in that order.
 #
-# The priority case needs a real comparison rather than a look at the first row. Priority is stored as
-# the enum NAME, so an ORDER BY on the column sorts alphabetically - Critical, High, Low, Medium -
-# which ALSO puts Critical first. Only Medium-before-Low separates the correct ordering from the
-# alphabetical one, so this walks the whole sequence against the intended rank.
-#
-# EVERY page, not the first hundred rows, and that is not thoroughness for its own sake. verify.ps1
-# adds roughly seven Medium issues per run, so within a dozen runs Medium alone would fill the first
-# page, the Low group would fall off the end, and the one comparison that discriminates would quietly
-# stop being made - a probe that still reports ok while testing nothing.
+# Priority is stored as the enum NAME, so ORDER BY sorts alphabetically - Critical, High, Low, Medium
+# - which ALSO puts Critical first. Only Medium-before-Low discriminates. Every page, not the first
+# hundred rows: creates accumulate, and Medium filling page one would retire that comparison silently.
 function Test-SortOrder {
     param(
         [Parameter(Mandatory = $true)][string]$BaseUrl,
@@ -392,15 +380,11 @@ function Test-SortOrder {
     }
 }
 
-# Asserts epicId matches the whole subtree beneath an epic rather than only its direct children.
+# Asserts epicId matches the whole subtree beneath an epic, not only its direct children.
 #
-# The epic's id has to be fetched rather than hard-coded: DatabaseSeeder generates issue ids with
-# Guid.CreateVersion7(), unlike the user and project ids, which are fixed precisely so a probe means
-# the same thing after a volume reset.
-#
-# The seeded tree makes the assertion sharp. TM-3 and TM-4 are TM-1's stories; TM-7 and TM-8 hang off
-# TM-3 and TM-9 off TM-4. So the three GRANDCHILDREN are what separate a two-level query from a
-# direct-children one, and TM-2, TM-5 and TM-10 belong to the other epic entirely.
+# The epic's id is fetched, not hard-coded: seeded issue ids are Guid.CreateVersion7(), unlike the
+# fixed user and project ids. TM-7, TM-8 and TM-9 are the GRANDCHILDREN that separate a two-level
+# query from a direct-children one.
 function Test-EpicSubtree {
     param(
         [Parameter(Mandatory = $true)][string]$BaseUrl,
@@ -498,6 +482,175 @@ function Test-BoardOrdering {
         WorkflowOrder = (($statuses -join ',') -eq ($expected -join ','))
         Ascending = $ascending
     }
+}
+
+# One issue's whole life, every step consuming the one before it. Nothing here is hard-coded: every
+# other probe is independent, so none of them can see a value that survives one request and not the
+# next.
+#
+# Two choices carry the weight. The token comes from POST /auth/login, which verify.ps1 otherwise
+# proves only to ANSWER - it asserts the 200 and discards the body. The user id comes from
+# GET /auth/me rather than the login response, because that reads it back out of the token's claims.
+function Test-NarrativeJourney {
+    param(
+        [Parameter(Mandatory = $true)][string]$BaseUrl,
+        [string]$Email = 'alice@ticketmanager.local',
+        [string]$Password = 'Password123!',
+        [string]$ProjectKey = 'TM'
+    )
+
+    $steps = New-Object System.Collections.ArrayList
+
+    # Ticks, because the search step asserts this title matches exactly ONE issue and verify.ps1
+    # accumulates issues across runs. Digits only: a title carrying % or _ would be a LIKE wildcard,
+    # and the ?q=%25 and ?q=_ rows in verify.ps1 assert that both match nothing.
+    $title = 'Journey probe ' + [DateTime]::UtcNow.Ticks
+
+    $loginBody = '{"email":"' + $Email + '","password":"' + $Password + '"}'
+    $login = Invoke-HttpProbe -Method POST -Url ($BaseUrl + '/api/v1/auth/login') -Body $loginBody -ReadBody
+    $token = $null
+    if ($login.Status -eq 200 -and $login.Body) {
+        $token = ($login.Body | ConvertFrom-Json).accessToken
+    }
+    # Never the value: this output is pasted into validation.md, where a token must not appear.
+    $tokenState = 'missing'
+    if ($token) {
+        $tokenState = 'acquired, ' + $token.Length + ' chars'
+    }
+    [void]$steps.Add((New-JourneyStep '1 login' ('status ' + $login.Status + ', token ' + $tokenState) ($null -ne $token)))
+    if (-not $token) {
+        return New-JourneyResult $steps
+    }
+
+    $me = Invoke-HttpProbe -Method GET -Url ($BaseUrl + '/api/v1/auth/me') -BearerToken $token -ReadBody
+    $userId = $null
+    if ($me.Status -eq 200 -and $me.Body) {
+        $userId = ($me.Body | ConvertFrom-Json).id
+    }
+    [void]$steps.Add((New-JourneyStep '2 me' ('status ' + $me.Status + ', userId ' + (Format-Presence $userId)) ($null -ne $userId)))
+    if (-not $userId) {
+        return New-JourneyResult $steps
+    }
+
+    $createBody = '{"projectKey":"' + $ProjectKey + '","type":"Task","title":"' + $title + '"}'
+    $created = Invoke-HttpProbe -Method POST -Url ($BaseUrl + '/api/v1/issues') -BearerToken $token -Body $createBody -ReadBody
+    $key = Get-CreatedIssueKey $created
+    [void]$steps.Add((New-JourneyStep '3 create' ('status ' + $created.Status + ', key ' + (Format-Presence $key)) ($null -ne $key)))
+    if (-not $key) {
+        return New-JourneyResult $steps
+    }
+
+    # A create that 201s but is not findable satisfies the create probe and the search probe
+    # separately. Only the pair catches it.
+    $searchUrl = '{0}/api/v1/issues?q={1}' -f $BaseUrl, [uri]::EscapeDataString($title)
+    $search = Invoke-HttpProbe -Method GET -Url $searchUrl -BearerToken $token -ReadBody
+    $found = @()
+    if ($search.Status -eq 200 -and $search.Body) {
+        $found = @(($search.Body | ConvertFrom-Json).items | ForEach-Object { $_.key })
+    }
+    $searchOk = ($found.Count -eq 1 -and $found[0] -eq $key)
+    [void]$steps.Add((New-JourneyStep '4 search by title' ($found.Count.ToString() + ' match(es): ' + ($found -join ' ')) $searchOk))
+
+    $board = Invoke-HttpProbe -Method GET -Url ($BaseUrl + '/api/v1/boards/' + $ProjectKey) -BearerToken $token -ReadBody
+    $columnBefore = Get-BoardColumnForKey $board.Body $key
+    [void]$steps.Add((New-JourneyStep '5 board before' ($key + ' in column ' + (Format-Presence $columnBefore)) ($columnBefore -eq 'Backlog')))
+
+    # Two moves, because Backlog -> InProgress is not an edge in the table.
+    $transitionUrl = '{0}/api/v1/issues/{1}/transition' -f $BaseUrl, $key
+    $toTodo = Invoke-HttpProbe -Method POST -Url $transitionUrl -BearerToken $token -Body '{"toStatus":"Todo"}' -ReadBody
+    $toProgress = Invoke-HttpProbe -Method POST -Url $transitionUrl -BearerToken $token -Body '{"toStatus":"InProgress"}' -ReadBody
+    $transitionOk = ($toTodo.Status -eq 200 -and $toProgress.Status -eq 200)
+    [void]$steps.Add((New-JourneyStep '6 transition x2' ('Backlog->Todo ' + $toTodo.Status + ', Todo->InProgress ' + $toProgress.Status) $transitionOk))
+
+    # To whoever /auth/me said we are, not a seeded id.
+    $assign = Invoke-HttpProbe -Method POST -Url ('{0}/api/v1/issues/{1}/assign' -f $BaseUrl, $key) -BearerToken $token -Body ('{"assigneeId":"' + $userId + '"}') -ReadBody
+    [void]$steps.Add((New-JourneyStep '7 assign to self' ('status ' + $assign.Status) ($assign.Status -eq 200)))
+
+    # A mutation that answers 200 and writes nothing is invisible until the row is read back, and
+    # no test can see it - the repository is mocked.
+    $reread = Invoke-HttpProbe -Method GET -Url ('{0}/api/v1/issues/{1}' -f $BaseUrl, $key) -BearerToken $token -ReadBody
+    $status = $null
+    $assignee = $null
+    if ($reread.Status -eq 200 -and $reread.Body) {
+        $issue = $reread.Body | ConvertFrom-Json
+        $status = $issue.status
+        $assignee = $issue.assigneeId
+    }
+    $rereadOk = ($status -eq 'InProgress' -and $assignee -eq $userId)
+    [void]$steps.Add((New-JourneyStep '8 reload' ('status ' + (Format-Presence $status) + ', assignee matches token ' + ($assignee -eq $userId)) $rereadOk))
+
+    # The only assertion anywhere that the id /auth/me reported is the id that reached Activity.
+    $activity = Invoke-HttpProbe -Method GET -Url ('{0}/api/v1/issues/{1}/activity' -f $BaseUrl, $key) -BearerToken $token -ReadBody
+    $actor = $null
+    if ($activity.Status -eq 200 -and $activity.Body) {
+        foreach ($row in @(($activity.Body | ConvertFrom-Json).items)) {
+            if ($row.field -eq 'Status' -and $row.newValue -eq 'InProgress') {
+                $actor = $row.actorId
+            }
+        }
+    }
+    $activityOk = ($null -ne $actor -and $actor -eq $userId)
+    [void]$steps.Add((New-JourneyStep '9 activity actor' ('Status->InProgress actor ' + (Format-Presence $actor) + ', matches token ' + ($actor -eq $userId)) $activityOk))
+
+    $boardAfter = Invoke-HttpProbe -Method GET -Url ($BaseUrl + '/api/v1/boards/' + $ProjectKey) -BearerToken $token -ReadBody
+    $columnAfter = Get-BoardColumnForKey $boardAfter.Body $key
+    [void]$steps.Add((New-JourneyStep '10 board after' ($key + ' in column ' + (Format-Presence $columnAfter)) ($columnAfter -eq 'InProgress')))
+
+    return New-JourneyResult $steps
+}
+
+function New-JourneyStep {
+    param([string]$Name, [string]$Detail, [bool]$Ok)
+
+    return [pscustomobject]@{
+        Name   = $Name
+        Detail = $Detail
+        Ok     = $Ok
+    }
+}
+
+# Steps stop at the first missing value, so Reached tells the caller whether it read a short run or a
+# complete one. Ten silently becoming three would otherwise still print "ok" for everything it did.
+function New-JourneyResult {
+    param($Steps)
+
+    return [pscustomobject]@{
+        Steps   = @($Steps)
+        Reached = @($Steps).Count
+        Ok      = (@($Steps | Where-Object { -not $_.Ok }).Count -eq 0 -and @($Steps).Count -eq 10)
+    }
+}
+
+# A value or the word missing, so a blank in the output cannot be read as a value that happened to be
+# empty.
+function Format-Presence {
+    param($Value)
+
+    if ($null -eq $Value -or $Value -eq '') {
+        return 'missing'
+    }
+
+    return [string]$Value
+}
+
+# Which column holds a key, or $null if no column does. Returns the status name rather than a boolean
+# so a card in the WRONG column reports where it actually is.
+function Get-BoardColumnForKey {
+    param($Body, [string]$Key)
+
+    if (-not $Body) {
+        return $null
+    }
+
+    foreach ($column in @(($Body | ConvertFrom-Json).columns)) {
+        foreach ($item in @($column.items)) {
+            if ($item.key -eq $Key) {
+                return $column.status
+            }
+        }
+    }
+
+    return $null
 }
 
 # Collapses a sequence into "value xN value xN", so a long ordering fits on one line without losing

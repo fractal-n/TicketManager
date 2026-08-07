@@ -28,11 +28,8 @@ internal sealed class PatchedJsonConverterFactory : JsonConverterFactory
 
     private sealed class PatchedJsonConverter<T> : JsonConverter<Patched<T>>
     {
-        // The load-bearing line in this file. Left at its default, System.Text.Json handles a null
-        // token itself and never calls Read, so a property sent as null binds to default(Patched<T>) -
-        // IsSet false - which is exactly the state an *omitted* property produces. The two cases the
-        // type exists to distinguish would collapse into one, silently, and a PATCH could never clear
-        // a field.
+        // Load-bearing: at the default false, a null token never reaches Read and binds to
+        // default(Patched<T>) - indistinguishable from omitted, so a PATCH could never clear a field.
         public override bool HandleNull => true;
 
         public override Patched<T> Read(
@@ -40,9 +37,7 @@ internal sealed class PatchedJsonConverterFactory : JsonConverterFactory
             Type typeToConvert,
             JsonSerializerOptions options
         ) =>
-            // The suppression asserts nothing: Patched<T> is contracted to be instantiated with an
-            // already-nullable T, so T? and T are the same type here and a null is a legal value. The
-            // compiler cannot see that through an unconstrained type parameter.
+            // Legal: Patched<T> closes over an already-nullable T, invisible through this type parameter.
             Patched<T>.Sent(JsonSerializer.Deserialize<T>(ref reader, options)!);
 
         public override void Write(
@@ -50,9 +45,8 @@ internal sealed class PatchedJsonConverterFactory : JsonConverterFactory
             Patched<T> value,
             JsonSerializerOptions options
         ) =>
-            // Never reached: Patched<T> appears only on request contracts. Implemented as the obvious
-            // thing rather than throwing, so if one ever leaks onto a response it is a visibly wrong
-            // shape rather than a 500 during serialisation.
+            // Never reached: Patched<T> appears only on request contracts; a leak onto a response
+            // would be a visibly wrong shape, not a 500.
             JsonSerializer.Serialize(writer, value.Value, options);
     }
 }

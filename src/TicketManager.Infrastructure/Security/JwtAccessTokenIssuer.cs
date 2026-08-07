@@ -23,9 +23,8 @@ internal sealed class JwtAccessTokenIssuer(JwtOptions options, TimeProvider cloc
         var issuedAt = clock.GetUtcNow();
         var expiresAt = issuedAt + options.AccessTokenLifetime;
 
-        // iat and nbf are set rather than left to the handler, which would default them from
-        // DateTime.UtcNow - giving a token whose expiry comes from the injected clock and whose
-        // other timestamps do not.
+        // iat/nbf set explicitly: left to the handler, they'd default from DateTime.UtcNow while
+        // expiry comes from the injected clock.
         var descriptor = new SecurityTokenDescriptor
         {
             Issuer = options.Issuer,

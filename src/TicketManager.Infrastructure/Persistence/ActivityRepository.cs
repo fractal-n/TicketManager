@@ -16,10 +16,8 @@ internal sealed class ActivityRepository(AppDbContext db) : IActivityRepository
             .Activities.AsNoTracking()
             .Where(activity => activity.IssueId == issueId)
             .OrderBy(activity => activity.OccurredAt)
-            // Unique tiebreaker, and not a formality here: a PATCH that changes three fields writes
-            // three entries stamped from one clock read, so they share OccurredAt exactly. Without
-            // this the feed could return them in a different order on every read, and no mocked
-            // repository would ever show it.
+            // Unique tiebreaker: a PATCH changing three fields writes three entries from one clock
+            // read, sharing OccurredAt exactly - a mocked repository would never show the reorder.
             .ThenBy(activity => activity.Id)
             .ToListAsync(ct);
 }

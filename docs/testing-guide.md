@@ -93,7 +93,7 @@ It earns its place: `Verify` parses a value read back from the database, and its
 
 **Each test gets its own factory**, constructed in `IntegrationTestBase`. xUnit builds the test class once per test method, so this is what makes the mocks per-test. A shared collection fixture leaks `Setup` calls between tests and produces failures that depend on execution order — the "no shared mutable state" rule below is not negotiable just because booting a host looks expensive. It is in-process with no database; the cost is milliseconds.
 
-Also remove hosted services in the factory. A background service that starts during a test run does work nobody asked for and produces confusing failures:
+**This application registers no hosted service**, so there is nothing here to remove — the recipe below is recorded for the day one appears, on the same footing as the WireMock section further down. A background service that starts during a test run does work nobody asked for and produces confusing failures:
 
 ```csharp
 private static void RemoveHostedService<T>(IServiceCollection services) where T : class, IHostedService

@@ -14,9 +14,8 @@ internal sealed class SeedHealthCheck(AppDbContext db) : IHealthCheck
     {
         try
         {
-            // Counted live rather than cached from boot, so a wiped table shows up here instead of
-            // the check reporting what was true an hour ago. The compose healthcheck runs this every
-            // five seconds; two COUNTs against a POC-sized schema is not worth engineering away.
+            // Counted live, not cached from boot, so a wiped table shows up here rather than the
+            // check reporting what was true an hour ago.
             var users = await db.Users.CountAsync(cancellationToken);
             var issues = await db.Issues.CountAsync(cancellationToken);
 
@@ -28,9 +27,7 @@ internal sealed class SeedHealthCheck(AppDbContext db) : IHealthCheck
         }
         catch (DbException exception)
         {
-            // See DatabaseHealthCheck: a down database must degrade the same way in all three checks,
-            // or an outage floods the log through whichever one lets the exception reach the
-            // framework's own five-second-interval logging.
+            // See DatabaseHealthCheck: a down database must degrade the same way in all three checks.
             return HealthCheckResult.Unhealthy(exception.Message, exception);
         }
     }

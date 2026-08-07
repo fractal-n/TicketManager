@@ -6,10 +6,8 @@ using TicketManager.Application.Users;
 using TicketManager.Domain.Activities;
 using TicketManager.Domain.Issues;
 using TicketManager.Domain.Projects;
-// Aliased rather than `using System.Diagnostics`, because that namespace also holds an Activity and
-// importing it would make every Activity.FieldChanged below ambiguous against the audit-trail entity.
-// Program.cs aliases the same tracing type for the mirror-image reason: it needs Activity.Current and
-// never touches the entity.
+// Aliased, not `using System.Diagnostics`: that namespace's Activity would collide with the
+// audit-trail entity below. Program.cs aliases the same type the other way, for Activity.Current.
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace TicketManager.Application.Issues;
@@ -35,9 +33,8 @@ public sealed class IssueService(
         var projectKey = RequireText(request.ProjectKey, "projectKey", Project.KeyMaxLength);
         var type = RequireDefined(request.Type, "type");
         var title = RequireText(request.Title, "title", Issue.TitleMaxLength);
-        // Defaulted before the check, not around it: Medium is a valid member, so an omitted priority
-        // and a sent one take the same path and there is no branch where the range goes unchecked. The
-        // type argument is spelled out because inference cannot reach T? from a non-nullable argument.
+        // Defaulted before the check: Medium is valid, so both paths get range-checked. Type argument
+        // spelled out because inference can't reach T? from a non-nullable argument.
         var priority = RequireDefined<IssuePriority>(
             request.Priority ?? IssuePriority.Medium,
             "priority"
@@ -46,10 +43,8 @@ public sealed class IssueService(
             ? null
             : RequireText(request.ParentKey, "parentKey", Issue.KeyMaxLength);
 
-        // The whole create is one transaction, and the lock the project read takes has to still be
-        // held when the increment below is written. Splitting it would let two concurrent creates read
-        // the same sequence value, form the same key, and leave the loser's insert to be rejected by
-        // the unique index as a 500.
+        // One transaction: the lock from the project read must still be held at the increment below,
+        // or two concurrent creates could form the same key and one insert 500s on the unique index.
         var response = await unitOfWork.ExecuteInTransactionAsync(
             async token =>
             {
@@ -57,9 +52,8 @@ public sealed class IssueService(
                     await projects.GetByKeyForUpdateAsync(projectKey, token)
                     ?? throw new NotFoundException($"Project {projectKey} not found.");
 
-                // Resolved once and used for both Type and Id: the hierarchy rule is the domain's, but
-                // loading the parent to judge against is I/O, so the caller fetches and the domain
-                // decides.
+                // Parent's Type and Id both come from one load: the hierarchy rule is the domain's, but
+                // fetching the parent to judge against is I/O, so the caller fetches and the domain decides.
                 var parent = parentKey is null
                     ? null
                     : await issues.GetByKeyAsync(parentKey, token)
@@ -111,8 +105,7 @@ public sealed class IssueService(
         var (matched, totalCount) = await issues.SearchAsync(filter, ct);
         var items = matched.Select(IssueSummary.From).ToList();
 
-        // Logged, unlike GetAsync: the count and the requested page are what a wrong filter or a
-        // wrong page shows up in, and neither is recoverable from the request-outcome line.
+        // Logged, unlike GetAsync: a wrong filter or page only shows up in this count/page pair.
         logger.LogInformation(
             "Searched issues, {MatchCount} of {TotalCount} on page {Page} sized {PageSize} sorted {IssueSort}, ElapsedMs: {ElapsedMs}",
             items.Count,
@@ -126,8 +119,7 @@ public sealed class IssueService(
         return new PagedResponse<IssueSummary>(items, filter.Page, filter.PageSize, totalCount);
     }
 
-    // No log line and no Stopwatch: a read decides nothing, and the per-request outcome already comes
-    // from UseSerilogRequestLogging. An Information line here would double every issue fetch.
+    // No log line or Stopwatch: a read decides nothing, and UseSerilogRequestLogging already covers it.
     public async Task<IssueResponse> GetAsync(string key, CancellationToken ct) =>
         IssueResponse.From(await FindAsync(key, ct));
 
@@ -141,20 +133,17 @@ public sealed class IssueService(
         var started = Stopwatch.GetTimestamp();
         var issue = await FindAsync(key, ct);
 
-        // Trimmed here as well as in UpdateDetails, deliberately: the comparison below and the history
-        // entry both have to be about the value that will actually be stored, or a title sent with
-        // surrounding whitespace records a change from "x" to "  x  " and then stores "x".
+        // Trimmed here too, not just in UpdateDetails: the diff below and the history entry must compare
+        // the value that will actually be stored, or whitespace produces a phantom change.
         var title = request.Title.IsSet
             ? RequireText(request.Title.Value, "title", Issue.TitleMaxLength)
             : issue.Title;
 
-        // Or() is right for these two because clearing them is legal; Title and Priority need the
-        // explicit-null case rejected instead, which Or() cannot express.
+        // Or() fits these two because clearing is legal; Title/Priority reject an explicit null instead.
         var description = request.Description.Or(issue.Description);
         var storyPoints = request.StoryPoints.Or(issue.StoryPoints);
 
-        // RequireDefined rejects the explicit null too, which is what makes Or() wrong here: a
-        // priority that was sent must carry a value, because there is nothing to clear it to.
+        // RequireDefined rejects explicit null too: a sent priority must carry a value, nothing to clear it to.
         var priority = request.Priority.IsSet
             ? RequireDefined(request.Priority.Value, "priority")
             : issue.Priority;
@@ -169,9 +158,8 @@ public sealed class IssueService(
 
         if (changes.Count == 0)
         {
-            // Returns without saving, so UpdatedAt does not move and no history entry claims a field
-            // went from a value to itself. A PATCH that repeats the current state is a legitimate
-            // request with nothing to record.
+            // Returns without saving: UpdatedAt shouldn't move and no history entry should claim a
+            // field changed to itself when the PATCH just repeats current state.
             logger.LogInformation(
                 "Updated {IssueKey} with no change, ElapsedMs: {ElapsedMs}",
                 issue.Key,
@@ -217,9 +205,8 @@ public sealed class IssueService(
         var from = issue.Status;
         var now = clock.GetUtcNow();
 
-        // Not wrapped in try/catch. DomainException already carries the transition table's own message
-        // naming both states, and the exception handler maps it to 409 - catching it here to log and
-        // rethrow would produce the same stack twice, which is banned.
+        // Not try/catch: the exception handler already maps DomainException to 409; catching here to
+        // log-and-rethrow would violate CLAUDE.md rule 6.
         issue.TransitionTo(target, now);
 
         activities.Add(
@@ -235,8 +222,7 @@ public sealed class IssueService(
 
         await unitOfWork.SaveChangesAsync(ct);
 
-        // A success line, against the general no-success-logs rule: transitions are simultaneously the
-        // audit trail and the debugging trail, and they are where the interesting bugs are.
+        // Logged at Information - transitions are the audit trail. -> docs/coding-standards.md § Logging.
         logger.LogInformation(
             "Transitioned {IssueKey} {FromStatus}→{ToStatus}, ElapsedMs: {ElapsedMs}",
             issue.Key,
@@ -269,9 +255,8 @@ public sealed class IssueService(
             return IssueResponse.From(issue);
         }
 
-        // Checked before the insert rather than after the failure: assignee_id is a Restrict foreign
-        // key, so an unknown id would abort SaveChangesAsync and surface as an unhandled 500 instead
-        // of a 404 naming the user who does not exist.
+        // Checked before the insert: assignee_id is a Restrict FK, so an unknown id would abort
+        // SaveChangesAsync as a 500 instead of a clean 404.
         if (request.AssigneeId is { } assigneeId && !await users.ExistsAsync(assigneeId, ct))
         {
             throw new NotFoundException($"User {assigneeId} not found.");
@@ -295,8 +280,7 @@ public sealed class IssueService(
 
         await unitOfWork.SaveChangesAsync(ct);
 
-        // Logged at Information for the same reason as a transition: assignment changes are part of
-        // the audit trail, not incidental success noise.
+        // Same reason as a transition: part of the audit trail, not incidental success noise.
         logger.LogInformation(
             "Assigned {IssueKey} to {AssigneeId}, ElapsedMs: {ElapsedMs}",
             issue.Key,
@@ -326,21 +310,18 @@ public sealed class IssueService(
             Stopwatch.GetElapsedTime(started).TotalMilliseconds
         );
 
-        // Enveloped and unpaged, like UserService.ListAsync, and it stayed that way when paging
-        // arrived on SearchAsync above: one issue's history is small in this application, and the
-        // envelope is already the shape that change needs - so adding page and pageSize later is
-        // additive rather than breaking. Recorded as a known limit in docs/architecture.md § Contracts
-        // rather than left implicit.
+        // Enveloped and unpaged, like UserService.ListAsync: one issue's history is small enough that
+        // paging is ceremony, and the shape makes adding Page/PageSize additive later.
+        // -> docs/architecture.md § Contracts.
         return new PagedResponse<ActivityResponse>(items, 1, items.Count, items.Count);
     }
 
-    // Every optional value is resolved here rather than in the repository, so there is one place a
-    // default lives and no chance of the boundary and the query disagreeing about what page 0 means.
+    // Every optional value resolved here, not in the repository, so boundary and query can't disagree
+    // about a default.
     private static IssueFilter ToFilter(IssueQuery query)
     {
-        // Blank is absent, not invalid: a cleared search box posts q= and asking for everything is a
-        // legitimate request. Bounded against the title width because a longer needle cannot match a
-        // title or a key, so the ceiling is the column's rather than a number invented here.
+        // Blank means absent, not invalid: a cleared search box is a legitimate "match everything"
+        // request. Bounded by the title width since nothing longer could match a title or key anyway.
         var text = string.IsNullOrWhiteSpace(query.Q)
             ? null
             : RequireText(query.Q, "q", Issue.TitleMaxLength);
@@ -371,17 +352,15 @@ public sealed class IssueService(
             unassignedOnly,
             query.EpicId,
             OptionalDefined(query.Priority, "priority"),
-            // Spelled out for the reason CreateAsync gives: inference cannot reach T? from a
-            // non-nullable argument. Defaulted before the check so both paths are range-checked.
+            // Same reason as CreateAsync above.
             RequireDefined<IssueSort>(query.Sort ?? IssueSort.Newest, "sort"),
             page,
             pageSize
         );
     }
 
-    // Three states out of one parameter: no filter, a named assignee, or explicitly nobody. The
-    // rejected value is not echoed back - the field name is enough, and an unbounded query value in a
-    // response body is the reflection docs/coding-standards.md § Security bounds elsewhere.
+    // Three states from one parameter: no filter, a named assignee, or explicitly nobody. The rejected
+    // value isn't echoed back - the field name is enough. -> docs/coding-standards.md § Security.
     private static (Guid? AssigneeId, bool UnassignedOnly) ParseAssignee(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -403,18 +382,15 @@ public sealed class IssueService(
             );
     }
 
-    // The nullable sibling of RequireDefined, for a filter where absent legitimately means "do not
-    // filter on this". The IsDefined half still applies: query binding goes through Enum.TryParse,
-    // which accepts numbers just as JsonStringEnumConverter does, so ?status=99 arrives as a member
-    // no switch handles.
+    // Nullable sibling of RequireDefined: absent means "don't filter". IsDefined still applies since
+    // query binding accepts numbers same as the body path. -> docs/coding-standards.md § Security.
     private static T? OptionalDefined<T>(T? value, string field)
         where T : struct, Enum => value is null ? null : RequireDefined(value, field);
 
     private async Task<Issue> FindAsync(string key, CancellationToken ct)
     {
-        // Bounded before it reaches a query or an error message. An over-long key would match no row
-        // regardless, but this is also what keeps the 404 detail from reflecting an arbitrary string
-        // back at the caller.
+        // Bounded before it reaches the query or the error message - also what keeps the 404 detail
+        // from reflecting an arbitrary string back at the caller.
         var issueKey = RequireText(key, "key", Issue.KeyMaxLength);
 
         return await issues.GetByKeyAsync(issueKey, ct)
@@ -472,11 +448,9 @@ public sealed class IssueService(
             );
     }
 
-    // Both halves matter and neither is redundant. Null covers the property being absent from the
-    // body, which for an enum would otherwise bind to ordinal zero and silently mean Epic or Low.
-    // IsDefined covers a number the JSON string-enum converter still accepts by default: (IssueType)99
-    // reaches a HasConversion<string>() column as the literal "99" and every later read yields a value
-    // no switch handles. -> docs/coding-standards.md § Security.
+    // Null covers an absent property (which would bind to ordinal zero and silently mean the wrong
+    // member); IsDefined covers a number the string converter still accepts - (IssueType)99 persists as
+    // literal "99" and no switch later handles it. -> docs/coding-standards.md § Security.
     private static T RequireDefined<T>(T? value, string field)
         where T : struct, Enum
     {

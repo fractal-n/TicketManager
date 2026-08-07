@@ -3,9 +3,8 @@ using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace TicketManager.WebApi.Auth;
 
-// Reads the claims JwtAccessTokenIssuer writes. They survive to the principal under these names only
-// because JwtBearer is registered with MapInboundClaims = false; with the default on, `sub` arrives
-// as ClaimTypes.NameIdentifier and every method here finds nothing.
+// These names survive only because JwtBearer is registered with MapInboundClaims = false -
+// otherwise `sub` arrives remapped to ClaimTypes.NameIdentifier and every method here finds nothing.
 internal static class ClaimsPrincipalExtensions
 {
     internal static Guid UserId(this ClaimsPrincipal principal)
@@ -23,10 +22,7 @@ internal static class ClaimsPrincipalExtensions
     internal static string DisplayName(this ClaimsPrincipal principal) =>
         Required(principal, JwtRegisteredClaimNames.Name);
 
-    // Throws rather than defaulting. Every caller sits behind the fallback authorization policy, so
-    // the token validated against this API's own key - which means a missing claim is a defect in
-    // issuance or in the JwtBearer registration, and a 500 naming it beats an endpoint quietly
-    // attributing work to Guid.Empty or reporting a blank identity.
+    // Throws rather than defaulting: a missing claim on a validated token is a defect in issuance.
     private static string Required(ClaimsPrincipal principal, string claim) =>
         principal.FindFirstValue(claim)
         ?? throw new InvalidOperationException(

@@ -211,7 +211,11 @@ schema transformers, and `OpenApiDocumentTests`.
 
 Ended as specified: `/openapi/v1.json` went from **0 of 12 operations carrying a `summary` and 0
 carrying a `description` to 12 and 12**, and from 0 of 10 query parameters described to 10. The
-document grew 21,913 → 34,517 bytes. **180 tests, up from 174.** No migration.
+document grew 21,913 → 34,517 bytes. **182 tests, up from 174.** No migration.
+
+*(Recorded as 180 until TM-008 counted them. Nothing in `src/` or `tests/` changed in between, so the
+figure was wrong when written — a `[Theory]` reports one line per case, and the summary line is the
+count, not the number of methods.)*
 
 **The three named causes all held**, and the second `.csproj` switch is the one worth remembering: the
 generator reads *this* project's syntax trees, which needs documentation mode on, but for a
@@ -257,7 +261,7 @@ in [development-guide.md](../docs/development-guide.md) and the run-and-verify s
 conclusion stands on a better fact: those enums carry no `///` at all, so enabling Domain would emit an
 XML file with nothing in it.
 
-### TM-008 — End-to-end verification
+### TM-008 — End-to-end verification ✅ done
 
 The first unit whose subject is the **system rather than a feature**. Every unit so far proved its own
 queries against real Postgres, which is what `scripts/verify.ps1` is for. Three things no single unit
@@ -292,9 +296,37 @@ could cover, because each one only becomes checkable once the others exist:
     invisible at that line; this is where that claim gets audited against six units of accumulated
     prose.
 
-Ends when: a clone with no prior state boots and answers `/health`; the journey completes with each
-step consuming the previous step's output; and every command, endpoint, published description and
-inline claim has been checked against what the code actually does rather than read.
+Ended as specified: a clone with no prior state booted and answered `/health`; the journey completes
+with each step consuming the previous one's output; and every command, endpoint, published
+description and inline claim was checked against the code rather than read. **182 tests** — the
+suite already held 182 and this file said 180. No migration.
+
+**The cold clone proved the claim, and found two things reading could not.** The commit-identity
+trap in [development-guide.md](../docs/development-guide.md) fired live — the clone's
+`git config user.email` was the machine's work address, in a public repository. And the machine's
+NuGet mirror **hid a real advisory**: `NU1903` on `Microsoft.OpenApi` 2.0.0 appeared in the Docker
+build and not in a host `dotnet restore`, because the mirror carries no advisory database. Nothing
+leaked — there is no NuGet lock file to record a feed the way `package-lock.json` once recorded an
+npm host — so the risk was a *silenced warning*, not a disclosure. Pinned to 2.7.5.
+
+**The journey is the sixth function in `_probe.ps1` and the first that is a sequence.** Breaking one
+link on purpose is what makes it worth having: with a hard-coded actor in `TransitionAsync`, step 9
+went red while **all sixty independent probes stayed green** — including the activity probe, which
+asserts the field and the new value and never the actor.
+
+**The sweep found eight things and two non-things.** The sharpest was a published contradiction:
+`Patched<T>`'s schema promised `null` clears a field while `title` and `priority` answered `400`,
+because **only the `<summary>` reaches the component schema** and the qualifying `<remarks>` never
+did. `GET /api/v1/projects` was documented, absent, and recorded nowhere — the "neither true nor
+listed" case this unit exists to catch. Two reported findings were **rejected on checking**, which
+is the half of delegation that matters.
+
+**Its largest change was not planned.** A comment-accuracy sweep that *added* comment volume is a
+sweep that missed the point, and the diagnosis was that `CLAUDE.md` rule 5 constrained the **kind**
+of comment and never the **amount** — so every over-long block passed it. `src/` went from **628
+`//` lines (15.2%) to 324 (8.5%)** with no block over four lines and not one code token changed. The
+ceiling is now in rule 5, in [coding-standards.md](../docs/coding-standards.md), and in the
+`code-reviewer` agent, which must count and report the number.
 
 **Out:** load testing, failure injection, anything under production hardening — those are
 [architecture.md](../docs/architecture.md) non-goals, and findings there would be things you then decide
@@ -428,6 +460,10 @@ already says is how the two drift apart.
   compact. A `verify.ps1` needle written in the usual `'"key":"TM-11"'` form matches nothing against
   it and the probe passes anyway, because the status code is still `200`. Cost a false red in TM-007
   before it was spotted.
+- **`GET /api/v1/projects` is listed in the endpoint map and has no producer.** Found by TM-008's
+  sweep, and it was the one gap recorded nowhere — `/labels` and the comment routes at least had a
+  unit naming them. It has no unit and no caller: the board response already carries `projectKey`.
+  The map now marks every producerless route with `*`.
 - **The `label` filter is listed on `GET /issues` and has no producer**, in the same spirit as `403` and
   `422` above — but it differs in one way worth knowing: an unknown query parameter is **discarded**
   rather than refused, so `?label=bug` returns *unfiltered* results instead of a `400`. It acquires a
@@ -453,10 +489,14 @@ already says is how the two drift apart.
   something was added without that list being updated. **`403` has one known future producer** —
   author-only comment editing, in TM-010, which is the unit that has to settle whether a non-author's
   edit answers `403` or `404` and reconcile § Contracts in the same commit. `422` has none, ever.
-- **`scripts/verify.ps1` accumulates issues, on purpose.** Each run creates about eight — one probe,
-  five in the concurrency burst, two in the key-continuity check — so `TM-13` onward grows across runs
-  and the keys in one `validation.md` will not match the next. Every other mutating probe restores the
-  state it touched, so the status codes are stable. A run whose created keys are *not* new is the
-  finding.
+- **`scripts/verify.ps1` accumulates issues, on purpose.** Each run creates about nine — one probe,
+  five in the concurrency burst, two in the key-continuity check, one in the narrative journey — so
+  `TM-13` onward grows across runs and the keys in one `validation.md` will not match the next. A run
+  whose created keys are *not* new is the finding.
+
+  Every mutating probe either **restores** the state it changed or **owns** the row it changed, which
+  is what keeps the status codes stable. The journey is the only one in the second category: it
+  transitions and assigns the issue it just created and leaves it `InProgress`, so each run adds one
+  card to that column. Restoring a row it created would prove nothing the create did not.
 - **A unit's own commit hash cannot be recorded in that commit.** TM-001's entry cites one because a
   later commit added it. `git log --grep TM-002` is the reliable way to find a unit's work.

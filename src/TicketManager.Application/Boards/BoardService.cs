@@ -18,18 +18,15 @@ public sealed class BoardService(
         var started = Stopwatch.GetTimestamp();
         var key = RequireProjectKey(projectKey);
 
-        // GetByKeyAsync, not GetByKeyForUpdateAsync: the locking read exists for the issue-key
-        // sequence and would block every concurrent create for the length of the board query.
+        // GetByKeyAsync, not …ForUpdateAsync: the locking read would block every concurrent create.
         var project =
             await projects.GetByKeyAsync(key, ct)
             ?? throw new NotFoundException($"Project {key} not found.");
 
         var issuesInProject = await issues.ListForBoardAsync(project.Id, ct);
 
-        // Built from the enum rather than by grouping what came back, which is what guarantees five
-        // columns in workflow order with the empty ones present. Grouping the rows would silently
-        // drop any status nobody is currently working in and leave the UI rendering four columns.
-        // Where preserves the repository's ordering, so CreatedAt then Id survives into each column.
+        // Built from the enum, not grouped from the results, so all five columns appear in order even
+        // when empty - grouping would silently drop an idle status. Where preserves repository ordering.
         var columns = Enum.GetValues<IssueStatus>()
             .Select(status => new BoardColumn(
                 status,
@@ -51,9 +48,8 @@ public sealed class BoardService(
         return new BoardResponse(project.Key, columns);
     }
 
-    // Bounded before the query and before the message. An over-long key matches no row either way,
-    // but the bound is what stops the 404 detail reflecting an arbitrary route segment back at the
-    // caller. -> docs/coding-standards.md § Security.
+    // Bounded before the query and the message - stops the 404 detail reflecting an arbitrary route
+    // segment back at the caller. -> docs/coding-standards.md § Security.
     private static string RequireProjectKey(string projectKey)
     {
         if (string.IsNullOrWhiteSpace(projectKey))
