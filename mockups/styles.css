@@ -75,6 +75,10 @@ a:hover {
 .app {
   display: grid;
   grid-template-columns: 216px 1fr;
+  /* Rows must be declared. Left implicit they are auto-sized, and min-height below then makes
+     align-content stretch split the leftover viewport space equally between them - so on a tall
+     window the topbar's row grew while the 48px topbar stayed put, opening a gap beneath it. */
+  grid-template-rows: auto 1fr;
   min-height: 100vh;
 }
 

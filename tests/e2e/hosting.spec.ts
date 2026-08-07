@@ -18,6 +18,24 @@ test.describe("hosting", () => {
     expect(bundle.headers()["content-type"]).toContain("javascript");
   });
 
+  // A tall viewport, deliberately. .app's rows are auto-sized, so with min-height:100vh the leftover
+  // space was split between the topbar's row and the body's - invisible at 720px, where the content
+  // already overflows, and 347px of dead space at 1440px. Only a short page on a tall window shows it.
+  test("no dead space between the topbar and the body on a tall viewport", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1440 });
+    await signIn(page);
+    await page.goto("/backlog");
+    await expect(page.locator("table.list")).toBeVisible();
+
+    const gap = await page.evaluate(() => {
+      const topbar = document.querySelector(".topbar")!.getBoundingClientRect();
+      const sidebar = document.querySelector(".sidebar")!.getBoundingClientRect();
+      return Math.round(sidebar.top - topbar.bottom);
+    });
+
+    expect(gap).toBe(0);
+  });
+
   test("a full board load logs no console error and no failed request", async ({ page }) => {
     const problems: string[] = [];
 

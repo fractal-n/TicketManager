@@ -386,6 +386,15 @@ watching a probe go red:
   person. Measured against the suite too: that break reds **1 of 185 tests and 0 of the 76 Application
   tests**, because that tier mocks the repository.
 
+**A fourth, found by eye after the unit closed, and inherited from the mockups.** `.app` declared only
+`grid-template-columns`, so its two rows were implicit and auto-sized — and `min-height: 100vh` then
+made `align-content: stretch` split the leftover viewport space *equally* between the topbar's row and
+the body's. On a 1440px-tall window that put **347px of dead space** under a 48px topbar. Invisible at
+720px, where the content already overflows and there is no leftover to split, which is exactly why it
+survived every run. `grid-template-rows: auto 1fr` fixes it, in `mockups/styles.css` as well as the
+copy — the bug was in the reference, not the port. Guarded now by a `hosting.spec.ts` case at a
+deliberately tall viewport, watched failing at `Expected 0, Received 564` first.
+
 **And one real UI bug that only a real drag could have found.** `mockups/styles.css` sets
 `align-items: start` on `.board` and bounds no height — fine for a hand-written page holding three
 cards. With the issues `verify.ps1` accumulates on purpose, Backlog grew without limit, the page became
