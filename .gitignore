@@ -31,6 +31,12 @@ dist/
 .vite/
 *.tsbuildinfo
 
+# Playwright output. Lower-case, and NOT covered by TestResults/ above: git patterns are
+# case-sensitive, so relying on that one passes on Windows and leaks on a clone.
+test-results/
+playwright-report/
+blob-report/
+
 # Rolling log files — the agent's grep target and the source of validation
 # evidence, but never durable content.
 logs/

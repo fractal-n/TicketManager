@@ -4,6 +4,7 @@
 *
 
 !src/
+!ui/
 !Directory.Build.props
 !Directory.Packages.props
 !.editorconfig
@@ -12,3 +13,8 @@
 # the context — it would shadow what the container compiles for a different runtime identifier.
 src/**/bin/
 src/**/obj/
+
+# Same rule, and far more costly here: a host `npm install` leaves tens of thousands of files under
+# ui/node_modules, and the image installs its own from the lockfile anyway.
+ui/node_modules/
+ui/dist/

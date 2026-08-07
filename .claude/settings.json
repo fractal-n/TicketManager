@@ -20,8 +20,12 @@
       "Bash(git add*)",
       "Bash(git show*)",
       "Bash(npm install*)",
+      "Bash(npm ci*)",
+      "Bash(npm --prefix ui*)",
       "Bash(npx prettier*)",
       "Bash(npx --no-install prettier*)",
+      "Bash(npx playwright*)",
+      "Bash(npx --no-install playwright*)",
       "Bash(curl *)",
       "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/*)"
     ],
