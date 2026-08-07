@@ -1,3 +1,17 @@
+# Independent of the build stage below, so BuildKit runs the two in parallel. Debian rather than
+# Alpine: this matches the glibc family the aspnet image belongs to, and a musl mismatch surfaces as
+# a missing @rollup/rollup-linux-x64-musl, which reads as a code bug rather than a platform one.
+FROM node:24-bookworm-slim AS web
+WORKDIR /ui
+
+# Manifest first, install, then the source - the same layering as the .csproj copy below, for the
+# same reason. .npmrc comes along because npm does not read a parent directory's copy.
+COPY ui/package.json ui/package-lock.json ui/.npmrc ./
+RUN npm ci
+
+COPY ui/ ./
+RUN npm run build
+
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
@@ -26,5 +40,12 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /app/publish ./
+
+# Copied here rather than fed through dotnet publish, and the reason is reproducibility rather than
+# tidiness: no wwwroot ever appears in the source tree, so the integration tier - which boots this
+# same Program with no web root - behaves identically on every machine. A CSS change also stops
+# invalidating the restore and publish layers. WORKDIR is /app, so this is the default WebRoot.
+COPY --from=web /ui/dist ./wwwroot
+
 USER $APP_UID
 ENTRYPOINT ["dotnet", "TicketManager.WebApi.dll"]

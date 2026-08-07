@@ -43,6 +43,9 @@ try {
     }
 
     Write-Host ''
+    # First, because it is the one a person opens. Same port as the API: the api container serves the
+    # built SPA from wwwroot, which is why no CORS policy exists anywhere.
+    Write-Host 'TicketManager UI    http://localhost:8080/'
     Write-Host 'Scalar API browser  http://localhost:8080/scalar'
     Write-Host 'Health              http://localhost:8080/health'
     Write-Host 'Liveness            http://localhost:8080/alive'
