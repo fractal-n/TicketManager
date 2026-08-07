@@ -815,6 +815,18 @@ table.list tbody tr:hover {
   outline-offset: -2px;
 }
 
+/* Columns scroll, rather than the page growing. mockups/styles.css sets align-items:start on .board
+   and bounds no height, which is fine for a hand-written mockup holding three cards - but
+   scripts/verify.ps1 accumulates issues on purpose, so Backlog grows without limit, the page becomes
+   several screens tall, and the four shorter columns sit off the bottom of the viewport. A card then
+   has nowhere on screen to be dragged to. Bounding all five keeps them one height and always
+   visible. */
+.column {
+  max-height: calc(100vh - 240px);
+  min-height: 120px;
+  overflow-y: auto;
+}
+
 .error {
   margin: 10px 0;
   color: var(--prio-critical);
