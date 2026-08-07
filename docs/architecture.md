@@ -165,8 +165,9 @@ Own-issued JWT, HS256 symmetric. The API is its own issuer, so there is no key d
 
 - Seeded users with hashed passwords; `POST /auth/login` returns an access token. **No refresh tokens at any point.**
 - Authenticated by default, through an authorization **fallback policy** rather than a `RequireAuthorization()` per group. That is the direction the mistake should fall: a new endpoint is protected until someone opts it out, not open until someone remembers.
-- Anonymous, each saying so explicitly in `Program.cs`: `/auth/login`, `/auth/dev-token`, `/health`, `/alive` — **and** `/openapi/v1.json`, `/scalar`, and the catch-all below. Miss one of the last three and the API browser answers `401`, which reads as a broken Scalar rather than a working policy.
-- **A catch-all route returns `404` for an unmatched path.** ASP.NET Core applies the fallback policy to requests that match *no endpoint at all*, so without it every unknown URL answers `401` — and [ops-runbook.md](ops-runbook.md) sends anyone seeing a `401` after a token problem that, for a typo'd path, does not exist.
+- Anonymous, each saying so explicitly in `Program.cs`: `/auth/login`, `/auth/dev-token`, `/health`, `/alive` — **and** `/openapi/v1.json`, `/scalar`, and both fallbacks below. Miss one of the last three and the API browser answers `401`, which reads as a broken Scalar rather than a working policy.
+- **The SPA bundle is the one anonymous surface with no `.AllowAnonymous()`**, and it is anonymous by *pipeline position* rather than by metadata: `UseStaticFiles` runs above `UseAuthorization` and short-circuits before the fallback policy ever sees the request. Auditing this list for "everything anonymous says so" would otherwise conclude the JavaScript is protected.
+- **Two catch-all routes, because the API and the UI need opposite answers.** `/api/{*path}` returns `404`; everything else returns `index.html` so a refresh on a client route survives. ASP.NET Core applies the fallback policy to requests matching *no endpoint at all*, so without a catch-all an unknown URL answers `401` — and [ops-runbook.md](ops-runbook.md) sends anyone seeing a `401` after a token problem that, for a typo'd path, does not exist. Scoping matters in both directions: unscoped, an API typo would serve `index.html` at `200`, and a single-segment pattern (`{path}` rather than `{*path}`) puts `/thing.json` back on the `401` path. Both were measured going wrong. → [testing-guide.md](testing-guide.md)
 - `Issue.ReporterId` and `Activity.ActorId` are read from `ClaimsPrincipal`, **never from the request body**. Accept an actor id from a client and any caller can forge history; this single rule is what makes the audit trail worth having, and it is the main thing real JWT buys over a trusted header. This document owns that rule; [coding-standards.md](coding-standards.md) § Security points here rather than restating it.
 
 ### What authorisation actually enforces — authentication, and nothing finer
@@ -181,7 +182,7 @@ So the rule for adding an endpoint is: authenticated by default via the fallback
 
 Two consequences worth stating rather than leaving to be rediscovered:
 
-- **This is the mechanism behind `403` having no producer** (§ Contracts, above): a fallback policy of `RequireAuthenticatedUser` cannot forbid an authenticated caller, because there is nothing to be forbidden *from*. An unauthenticated caller gets `401`, an unknown path gets `404` via the catch-all above, and the dev-token route 404s outside Development rather than 403ing.
+- **This is the mechanism behind `403` having no producer** (§ Contracts, above): a fallback policy of `RequireAuthenticatedUser` cannot forbid an authenticated caller, because there is nothing to be forbidden *from*. An unauthenticated caller gets `401`, an unknown `/api` path gets `404` via the catch-all above, and the dev-token route 404s outside Development rather than 403ing.
 - **What this does not relax is the identity rule above.** Anyone may transition an issue; nobody may transition it as somebody else.
 
 ### Token lifetime, and why refresh tokens are absent
@@ -195,6 +196,30 @@ One local developer, no real data, no external consumers. Re-authenticating is p
 | **Startup log** | A ready-to-paste bearer token is logged on boot. |
 | **`scripts/token.ps1`** | Fetches a fresh token and copies it to the clipboard. |
 | **Scalar** | Pre-populates the bearer token, so the API browser is authenticated on open. |
+
+## The UI
+
+Vite + React + TypeScript in `ui/`, built into `wwwroot` by the image and served by the **same `api`
+container on the same port**. One origin, so **there is no CORS policy and none should be added** —
+the Vite dev server proxies `/api` for the inner loop, which is same-origin from the browser's view.
+
+| Route | Calls | Does |
+|---|---|---|
+| `/login` | `POST /auth/login`, `GET /auth/dev-token` | signs in, stores the token |
+| `/board` | `GET /boards/TM`, `POST /issues/{key}/transition` | five columns; a drag is a transition |
+| `/backlog` | `GET /issues?...` | search, filter, sort, page |
+| `/issues/:key` | `GET /issues/{key}`, `/activity`, `POST /transition`, `/assign` | fields, children, history |
+
+Four facts a reader would otherwise have to find in the code:
+
+- The token lives in `localStorage` under `tm.token`; every request sends it as `Authorization: Bearer`. Not a security posture — the database is disposable and the signing key is committed.
+- **The dev-only switcher is shown when `GET /auth/dev-token` answers `200`, not when `import.meta.env.DEV` is true.** That flag is *false* in the bundle the API serves even while the API runs Development: the bundle's build mode and the server's environment are different things, and conflating them hides the switcher precisely where it belongs.
+- **A drag posts the transition and reverts on `409`**, surfacing the `detail` that names both states. The board deliberately does not consult the transition table, so the server stays the only authority.
+- The table *is* mirrored in `ui/src/domain/workflow.ts`, for the detail screen's buttons alone — the API publishes no allowed-transitions field. `IssueWorkflow.cs` remains authoritative.
+
+Styling is `mockups/styles.css` copied to `ui/src/app.css`, so a token changed in one copies straight
+across. The UI is deliberately functional rather than finished: no design-system layer, no loading
+skeletons, no animation, no responsive work. Its job is to make the API demonstrable on one machine.
 
 ### The UI auth flow, and why sign-out exists
 

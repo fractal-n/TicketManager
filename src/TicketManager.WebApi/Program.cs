@@ -108,14 +108,10 @@ app.UseExceptionHandler();
 // UseStatusCodePages is what gives a 401 a ProblemDetails body instead of an empty response.
 app.UseStatusCodePages();
 
-// Above an EXPLICIT UseRouting, and that is the whole point. WebApplication inserts UseRouting at
-// the head of the pipeline unless it is called here, and StaticFileMiddleware skips any request that
-// already matched an endpoint - so with the implicit ordering the catch-all below has matched every
-// asset first and this line serves nothing. Silently: each asset answers 200 carrying index.html.
-// -> scripts/_probe.ps1, Test-SpaAssets.
-//
-// It is also what makes the bundle anonymous, by position rather than by .AllowAnonymous(): serving
-// here short-circuits before UseAuthorization ever sees the request. -> docs/architecture.md, Auth.
+// Explicit UseRouting so this sits above it: static files skips any request that already matched an
+// endpoint, so under the implicit ordering the catch-all below claims every asset and each one answers
+// 200 carrying index.html. Position is also what makes the bundle anonymous.
+// -> scripts/_probe.ps1 Test-SpaAssets, docs/architecture.md § Auth.
 app.UseStaticFiles();
 app.UseRouting();
 
@@ -174,12 +170,9 @@ app.MapHealthChecks(
 // int.MaxValue, so the literal segment is what wins here rather than declaration order.
 app.MapFallback("/api/{*path}", () => Results.NotFound()).AllowAnonymous();
 
-// Client-side routing: /board and /issues/TM-7 belong to the SPA, and a refresh on one has to
-// survive. {*path} explicitly rather than the one-argument overload, whose {*path:nonfile} default
-// would leave a dotted path like /thing.json matching nothing and 401ing again.
-//
-// With no wwwroot on disk - every integration test - the file lookup finds nothing and this
-// terminates 404, which is exactly what the single fallback it replaced did.
+// Client-side routing, so a refresh on /board or /issues/TM-7 survives. {*path} explicitly: the
+// one-argument overload's {*path:nonfile} default leaves a dotted path like /thing.json matching
+// nothing, which 401s again. With no wwwroot - every integration test - this terminates 404.
 app.MapFallbackToFile("{*path}", "index.html").AllowAnonymous();
 
 // StartAsync rather than app.Run(): the bound URLs are only known once listening, and the Listening

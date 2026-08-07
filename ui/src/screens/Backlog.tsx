@@ -22,7 +22,10 @@ export function Backlog() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  const page = Number(parameters.get("page") ?? "1");
+  // Guarded because the query string is user-typed. Without it ?page=abc puts NaN in the request and
+  // "Showing NaN-NaN of 12" on the screen, which reads as a broken app rather than a bad URL.
+  const requested = Number(parameters.get("page"));
+  const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
 
   useEffect(() => {
     // Built from what is actually set. Sending a filter empty is a 400 on this API, not "no filter",

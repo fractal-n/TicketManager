@@ -131,14 +131,10 @@ public class AuthEndpointTests : IntegrationTestBase
     [InlineData("/thing.json")]
     public async Task UnmatchedNonApiPath_WithNoWebRoot_Returns404NotAnAuthChallenge(string path)
     {
-        // The SPA fallback's OTHER half. This tier has no wwwroot, so index.html is not there to
-        // serve and 404 is the right answer here - the point being that it is 404 rather than the
-        // 401 an unmatched path answered before any fallback existed. Served from the container,
-        // these three are 200; scripts/verify.ps1 owns that half, because only a real build has a
-        // file to find.
-        //
-        // /thing.json is the dotted case: the one-argument MapFallbackToFile overload constrains
-        // its route to {*path:nonfile}, which would leave this matching nothing at all.
+        // No wwwroot in this tier, so 404 is correct here - and the point is that it is 404 rather
+        // than the 401 an unmatched path answered before any fallback existed. Against the container
+        // these are 200; scripts/verify.ps1 owns that half. /thing.json is the dotted case, which the
+        // one-argument MapFallbackToFile overload ({*path:nonfile}) would leave matching nothing.
         var response = await UnauthorizedClient.GetAsync(path);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);

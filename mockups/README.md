@@ -7,10 +7,11 @@ These exist so the API is designed against a concrete UI instead of an imagined 
 names the endpoint it consumes, which turns the API surface into something reviewable before any
 code is written.
 
-**There is no React app, deliberately.** The backend is the subject of this POC; a UI build would
-add a toolchain, a dependency tree, and a second test tier without teaching anything the mockups
-don't. When a React app does land, these files are the visual and token reference — not a component
-library to port.
+**The React app landed in TM-009 and lives in [`ui/`](../ui/).** These files stay as the reference
+they were written to be: `ui/src/app.css` is a copy of `styles.css`, so a token changed here can be
+copied straight across, and the four pages remain the readable statement of what each screen is
+meant to contain. They are not a component library that was ported — `ui/` reuses the class names and
+the markup shape, not the file structure. → [architecture.md](../docs/architecture.md) § The UI
 
 ## Screens
 

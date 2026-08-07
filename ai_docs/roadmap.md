@@ -341,26 +341,62 @@ neither is the finding.
 **It does not need the UI**, which is what its independence was for. The journey covers the API alone
 and loses nothing but the UI half — see TM-009 below, which inherits that half.
 
-### TM-009 — React UI
+### TM-009 — React UI ✅ done
 
-Vite, the four screens from `mockups/`, the design tokens lifted from `styles.css`, the auth flow
-including sign out and the dev-only user switcher, and cross-column drag as a plain status transition.
+Vite + React + TypeScript in `ui/`, the four screens from `mockups/`, `styles.css` copied rather than
+reinterpreted, the auth flow including sign out and the dev-only switcher, cross-column drag as a
+plain status transition, and a favicon. The API now serves the built bundle from `wwwroot` on the same
+port, so **one origin and no CORS policy anywhere**.
 
-**Out:** within-column reordering. There is no rank field, deliberately.
+Ended as specified: `scripts/up.ps1` alone serves the app at <http://localhost:8080/>; a card dragged
+Backlog→Todo→InProgress persists with the activity row crediting the signed-in user. **185 tests, up
+from 182**, plus 5 new `verify.ps1` rows, a 16th `_probe.ps1` function, and 3 Playwright specs. No
+migration.
 
-**Reassessed at the start of TM-008, and deferred.** This section used to say *reassess before
-starting*. That check has now been made, so it no longer asks: the answer was to defer. Two reasons.
-TM-007 published the Scalar page, which is most of what a UI would have demonstrated. And a UI's exit
-criteria live in a browser — every unit so far ended in evidence pasted into `validation.md`, and this
-one would have ended in a checklist for a human to work through.
+**Out, as scoped:** within-column reordering — no rank field, deliberately.
 
-The scope above is unchanged and still current. **It is deferred, not cancelled, and the
-reassessment is closed** — do not re-run it without being asked.
+**Its deferral reason was dissolved rather than accepted.** The unit was passed over twice because "a
+UI's exit criteria live in a browser… this one would have ended in a checklist for a human to work
+through". Playwright is what changes that: the browser evidence is now pasted text like every other
+unit's, and the by-eye residue is two lines rather than a page.
 
-**It inherits the journey's UI half.** TM-008 built `Test-NarrativeJourney` in `scripts/_probe.ps1`
-against the API alone, which is what let it go first. When the UI lands, that function is what it
-extends: the chain, the values carried between steps and the assertions already exist, so the UI half
-is added to a working journey rather than written as a new one.
+**The claim that `Test-NarrativeJourney` would be *extended* was wrong, and it mattered.** That
+function is PowerShell over `HttpClient` with no seam a browser can enter, so nothing in the UI
+journey reuses it as code. What is reused is the narrative — the same ten step names, the same value
+carried from each step to the next, the same terminal assertion on the activity actor — so the two
+outputs read as one journey in two runtimes. Recorded here because a reader who trusts the old
+sentence will go looking for an extension that does not exist.
+
+**Its real yield was three failures a status code cannot see**, all measured by breaking the code and
+watching a probe go red:
+
+- **`UseStaticFiles` below `UseRouting` serves nothing, silently.** `WebApplication` inserts routing at
+  the head of the pipeline unless it is called explicitly, and static-file middleware skips any request
+  that already matched an endpoint — so the SPA catch-all claimed every asset and each one answered
+  **`200` carrying `index.html`**. The page renders blank. All sixty-odd status-code rows in
+  `verify.ps1` stayed green; only `Test-SpaAssets`' body check saw it. A missing favicon fails the same
+  way.
+- **A one-segment fallback pattern answers `401`, not `404`.** With `MapFallbackToFile("{path}", …)`,
+  `/issues/TM-7` matches no endpoint at all and the authorization fallback policy takes it — the TM-004
+  defect surfacing in a third place. `/board` stayed green throughout, which is why the two-segment
+  probe is not redundant.
+- **The DOM and the network both lie about a drag.** With `actorId` hard-coded to Bob in
+  `TransitionAsync`, journey steps 1–8 all passed — the card visibly moved and the `POST` returned
+  `200` — and only the out-of-band read of the activity row caught the audit trail crediting the wrong
+  person. Measured against the suite too: that break reds **1 of 185 tests and 0 of the 76 Application
+  tests**, because that tier mocks the repository.
+
+**And one real UI bug that only a real drag could have found.** `mockups/styles.css` sets
+`align-items: start` on `.board` and bounds no height — fine for a hand-written page holding three
+cards. With the issues `verify.ps1` accumulates on purpose, Backlog grew without limit, the page became
+several screens tall, and the four shorter columns sat off the bottom of the viewport with nowhere on
+screen to drop onto. The columns now scroll instead of the page. No DOM assertion would ever have
+prompted that.
+
+Lessons are in [architecture.md](../docs/architecture.md) (a new § The UI, plus the anonymity-by-
+position correction), [development-guide.md](../docs/development-guide.md),
+[testing-guide.md](../docs/testing-guide.md), [ops-runbook.md](../docs/ops-runbook.md) and
+[coding-standards.md](../docs/coding-standards.md).
 
 ## The live demo slice — TM-010 Comments, then TM-011 Labels
 
@@ -422,8 +458,11 @@ already says is how the two drift apart.
 - **The React UI and end-to-end verification were swapped**, so verification took the TM-008 key and
   the UI moved to TM-009. Recorded here as well as in both sections, because a reader who arrives via
   a directory listing sees `TM-008-end-to-end-verification/` and needs to know that is deliberate
-  rather than a misfiled unit. The reassessment TM-009 used to ask for is **closed** — do not re-open
-  it unprompted.
+  rather than a misfiled unit. Both are now done and the reassessment is closed. Note retired.
+- **Browser evidence is agent-readable from TM-009 on, for the app but not the dashboard.**
+  `scripts/e2e.ps1` drives Chromium headless and prints one line per step, so a UI claim is now pasted
+  text like any other. **The Aspire dashboard remains human-only** — it has no query API, so that
+  asymmetry is permanent and any claim about it still needs a person. Two by-eye items are open below.
 - **`code-reviewer` resolves as a `subagent_type`.** Confirmed in TM-002. Note retired.
 - **OTLP reaches the dashboard and renders.** Confirmed by eye at the close of TM-003, which is the
   only way it can be: the dashboard is a browser UI with no query API, so an agent can prove the
@@ -431,7 +470,11 @@ already says is how the two drift apart.
   any future claim about the dashboard needs a human to make it.
 - **The dashboard renders traces.** Confirmed by eye at the close of TM-007, after a `verify.ps1` run
   — the only way it can be, per the permanent asymmetry above. Note retired.
-- **All seven script contracts are now proven.** Exit codes were measured directly rather than
+- **All eight script contracts are now proven.** `e2e.ps1` arrived in TM-009. Measured directly: every
+  spec green exits `0`; a dead base URL exits `1` and *names the cause* rather than timing out inside
+  the browser; a `-Grep` matching nothing exits `1`, which is what shows the exit code propagates
+  through `npx`. A failing spec was seen red twice while proving the journey can fail. Exit codes were
+  measured directly rather than
   through a pipe — `$?` after `powershell … | tail` reports `tail`'s status, which makes every
   reading look like 0. `migrate.ps1` is exercised on all three verbs; `format.ps1 -Check` was caught
   failing exactly this way during TM-003, so the rule earns its place twice. `token.ps1` arrived in
@@ -456,6 +499,11 @@ already says is how the two drift apart.
   keeping: they accumulate because each one is individually too small to justify asking, and they clear
   in two minutes together. A unit that leaves one behind should say so here rather than assume the next
   session will notice.
+- **TM-009 leaves two by-eye items, and says so rather than assuming.** `scripts/e2e.ps1` proves the
+  favicon is *served* with the right content type; it cannot prove the browser drew it in the tab. And
+  it proves a drag moves a card and persists the transition; it cannot say the drag *feels* like one.
+  Everything else about the UI is machine-checked. Visual fidelity beyond those two is deliberately not
+  a criterion — the UI is functional rather than finished, on purpose.
 - **`/openapi/v1.json` serves indented JSON**, alone among the endpoints here — every API response is
   compact. A `verify.ps1` needle written in the usual `'"key":"TM-11"'` form matches nothing against
   it and the probe passes anyway, because the status code is still `200`. Cost a false red in TM-007

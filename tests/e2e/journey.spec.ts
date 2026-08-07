@@ -1,14 +1,10 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
-// The UI half of scripts/_probe.ps1's Test-NarrativeJourney. That function is PowerShell over
-// HttpClient and has no seam a browser can enter, so nothing here reuses it as code. What is reused
-// is the narrative: the same ten step names, the same value carried from each step into the next, and
-// the same terminal assertion on who the activity row credits. Pasted side by side in validation.md,
-// the two read as one journey in two runtimes.
+// The UI half of scripts/_probe.ps1's Test-NarrativeJourney, mirroring its ten step names rather than
+// reusing its code - that function is PowerShell over HttpClient. -> ai_docs/roadmap.md, TM-009.
 //
-// The title prefix differs from the PowerShell one on purpose. Both journeys assert "exactly one
-// match" on a title search, and a shared prefix would make each fail as the other's creations
-// accumulate.
+// The title prefix differs from the PowerShell one because both journeys assert "exactly one match" on
+// a title search, and a shared prefix would make each fail as the other's creations accumulate.
 const TITLE = `UI journey probe ${Date.now()}`;
 
 const ALICE = "alice@ticketmanager.local";
@@ -145,11 +141,9 @@ async function dragCard(page: Page, key: string, toStatus: string) {
 
   const dropX = to.x + to.width / 2;
 
-  // Clamped into the target column rather than kept at the card's height. .board sets
-  // align-items:start, so columns do NOT stretch to match each other - a short Todo column can end
-  // above a card sitting lower in a taller Backlog, and a purely horizontal drag then lands in the gap
-  // below it. That failed silently: the card picked up, no column reported a hit, and onDragEnd
-  // returned with over === null.
+  // Clamped into the target column, not kept at the card's height: .board sets align-items:start, so a
+  // short column can end above a card sitting lower in a taller one and a horizontal drag lands in the
+  // gap below it - silently, with over === null.
   const dropY = Math.min(Math.max(startY, to.y + 24), to.y + to.height - 24);
 
   // Registered before the drop, so a response that arrives immediately is not missed.

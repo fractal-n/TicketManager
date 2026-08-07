@@ -7,7 +7,8 @@ Lightweight Jira clone. A proof of concept whose real subject is a **fully self-
 ## Stack
 
 .NET 10 / C# 14 · minimal API endpoint groups · PostgreSQL 17 + EF Core 10 · Serilog + OpenTelemetry
-Docker Compose (`db`, `api`, `dashboard`) · xUnit + Shouldly + Moq · CSharpier + Prettier
+Vite + React + TypeScript in `ui/`, served by the `api` container from `wwwroot` — one origin, no CORS
+Docker Compose (`db`, `api`, `dashboard`) · xUnit + Shouldly + Moq · Playwright · CSharpier + Prettier
 
 ## Hard rules
 
@@ -60,9 +61,10 @@ scripts/verify.ps1    smoke the API against real Postgres; output feeds validati
 scripts/migrate.ps1   add / apply / list migrations
 scripts/format.ps1    CSharpier + Prettier
 scripts/token.ps1     fresh dev bearer token, copied to clipboard
+scripts/e2e.ps1       drive the SPA in a browser; needs the stack up
 ```
 
-Aspire dashboard <http://localhost:18888> · Scalar <http://localhost:8080/scalar> · Health <http://localhost:8080/health>
+UI <http://localhost:8080/> · Scalar <http://localhost:8080/scalar> · Health <http://localhost:8080/health> · Aspire dashboard <http://localhost:18888>
 
 Diagnosing a failure: read the console logs first (`docker compose logs api --since 5m`), not the dashboard — the dashboard is a browser UI and invisible to an agent. → [ops-runbook](docs/ops-runbook.md)
 
@@ -77,7 +79,7 @@ Diagnosing a failure: read the console logs first (`docker compose logs api --si
 | [rpiv-workflow.md](docs/rpiv-workflow.md) | the loop, artifact templates, agent-policy rationale |
 | [ops-runbook.md](docs/ops-runbook.md) | run, read logs, diagnose, reset, gather evidence |
 | [docs/snippets/](docs/snippets/) | copy-paste patterns at the correct comment and log density |
-| [mockups/](mockups/) | static UI reference; no React yet, by design |
+| [mockups/](mockups/) | static UI reference; `ui/` is the React app built from it |
 
 ## Out of scope
 

@@ -164,11 +164,9 @@ $probes = @(
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/ZZ'; Expect = 404; Auth = $true; Body = $null; BodyContains = @('ZZ', 'traceId') }
     [pscustomobject]@{ Method = 'GET'; Path = '/api/v1/boards/TM'; Label = '/api/v1/boards/TM (no token)'; Expect = 401; Auth = $false; Body = $null; BodyContains = @('traceId') }
 
-    # ---- the SPA, served by this same container on this same port. One origin is why every row here
-    # and every row above share a Host header, and why there is no CORS policy to probe.
-    #
-    # Anonymous, all of them: the bundle is served before UseAuthorization runs, which is the one
-    # anonymous surface in Program.cs not spelled by an .AllowAnonymous().
+    # ---- the SPA, served by this same container on this same port - which is why every row above
+    # shares its Host header and why there is no CORS policy to probe. All anonymous: the bundle is
+    # served before UseAuthorization runs.
 
     # Without this row a Dockerfile that lost its COPY --from=web ships an API-only image and nothing
     # notices - every probe above still passes. /assets/ is what separates the BUILT index.html from

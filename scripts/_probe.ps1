@@ -484,13 +484,11 @@ function Test-BoardOrdering {
     }
 }
 
-# The hashed bundle. Its filename is chosen by the build, so no row in verify.ps1's table can name
-# it - this reads index.html, takes the /assets/ paths it references, and fetches each one.
+# The hashed bundle, whose filename the build chooses - so no row in verify.ps1's table can name it.
+# Reads index.html, takes the /assets/ paths it references, and fetches each.
 #
-# The body check is the entire assertion, and it guards a failure no status code can see. Static file
-# middleware skips any request that already matched an endpoint, so with UseStaticFiles below
-# UseRouting in Program.cs the SPA catch-all has matched first and every asset answers 200 carrying
-# index.html. The page then renders blank while a status-only probe stays green.
+# The body check is the whole assertion: with UseStaticFiles below UseRouting every asset answers 200
+# carrying index.html, so the page renders blank while a status-only probe stays green.
 function Test-SpaAssets {
     param(
         [Parameter(Mandatory = $true)][string]$BaseUrl

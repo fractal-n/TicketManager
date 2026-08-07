@@ -10,6 +10,7 @@ export function AppShell() {
   const menu = useRef<HTMLDetailsElement>(null);
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   // <details> keeps the mockup's markup and its keyboard behaviour for free. The only thing it does
   // not do is close when an item inside it is chosen, which is what this is for.
@@ -84,12 +85,18 @@ export function AppShell() {
                       onClick={(event) => {
                         event.preventDefault();
                         closeMenu();
-                        void switchUser(candidate.email);
+                        setSwitchError(null);
+                        // Caught rather than left to reject unhandled: a rejection here would surface
+                        // only as a console line, and the menu would silently keep the old identity.
+                        void switchUser(candidate.email).catch(() =>
+                          setSwitchError(`Could not switch to ${candidate.displayName}.`),
+                        );
                       }}
                     >
                       <Avatar name={candidate.displayName} /> {candidate.displayName}
                     </a>
                   ))}
+                {switchError !== null && <div className="error">{switchError}</div>}
                 <p className="menu-note">
                   <code>GET /auth/dev-token?email=</code> - Development only; the route does not
                   exist elsewhere.

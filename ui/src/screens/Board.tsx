@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -24,6 +24,7 @@ export function Board() {
   const [error, setError] = useState<string | null>(null);
   const [assignee, setAssignee] = useState("");
   const [type, setType] = useState("");
+  const inFlight = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -46,8 +47,8 @@ export function Board() {
   );
 
   // Moves the card locally first, then posts. The server is the only authority on whether the move is
-  // legal - this deliberately does not consult the transition table, so an illegal drop produces a
-  // real 409 whose detail names both states, and the optimistic move is rolled back.
+  // legal - this does not consult the transition table, so an illegal drop produces a real 409 whose
+  // detail names both states, and the optimistic move is rolled back.
   async function onDragEnd(event: DragEndEvent) {
     const target = event.over?.id;
     if (columns === null || target === undefined) return;
@@ -58,13 +59,18 @@ export function Board() {
 
     if (from === undefined || from.status === toStatus) return;
 
+    // One at a time. Two overlapping drags each capture their own snapshot, so a rollback from the
+    // first can restore a board the second has already moved past - and can reinstate a move the
+    // server rejected. Refusing the second drop is far cheaper than reconciling two snapshots.
+    if (inFlight.current) return;
+    inFlight.current = true;
+
     const before = columns;
     setColumns(move(columns, key, toStatus));
     setError(null);
 
     try {
       await api.transition(key, toStatus);
-      await load();
     } catch (failure) {
       setColumns(before);
       setError(
@@ -72,7 +78,15 @@ export function Board() {
           ? failure.message
           : `Could not move ${key} to ${statusLabel(toStatus)}.`,
       );
+      return;
+    } finally {
+      inFlight.current = false;
     }
+
+    // Outside the rollback path. By here the server has accepted the move, so a refresh that fails is
+    // a stale board rather than a failed transition, and rolling back would contradict Postgres while
+    // blaming the drag. load() reports its own failure.
+    await load();
   }
 
   if (columns === null) {

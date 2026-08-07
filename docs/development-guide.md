@@ -63,15 +63,25 @@ would also override the mirror a machine may genuinely need.
 | .NET SDK | 10.x | `dotnet --version` |
 | Docker Desktop | current | Hosts Postgres, the API, and the dashboard. **Never runs tests.** |
 | PowerShell | **5.1** (7.x works too) | 5.1 is the compatibility floor, not a minimum — see below. Nothing may require `pwsh` |
-| Node.js | 20+ | Prettier only, until React arrives |
+| Node.js | **22.12+ or 24 LTS** | Prettier, the `ui/` build, and Playwright. Vite 7 does not run on 20 |
 
-Nothing else. No package feed configuration, no secret provisioning, no environment variables to set. That is deliberate — a fresh clone must boot with one command, or the self-containment goal fails.
+No package feed configuration, no secret provisioning, no environment variables to set — a fresh clone must boot with one command, or the self-containment goal fails.
 
 ```powershell
 dotnet tool restore     # CSharpier, pinned in .config/dotnet-tools.json
-npm install             # Prettier, pinned in package.json
-scripts/up.ps1
+npm install             # Prettier and Playwright, pinned in package.json
+scripts/up.ps1          # builds the SPA inside the image; nothing to install for it
 ```
+
+**One exception to "nothing else", and it is the only one.** `scripts/e2e.ps1` needs a browser binary
+that `npm install` does not fetch:
+
+```powershell
+npx playwright install chromium     # ~150 MB, once per machine
+```
+
+Everything else — the app, the API, the database — needs only the three tools above. The browser is
+required to *re-run the browser evidence*, not to run the system.
 
 ### Invoking a script from something other than PowerShell
 
@@ -94,11 +104,12 @@ The practical constraint that follows: **no 7-only syntax in a `.ps1`.** No `??`
 | Service | Port | Purpose |
 |---|---|---|
 | `db` | 5432 | postgres:17, volume-backed so data survives `down` |
-| `api` | 8080 | Built from `Dockerfile`. `restart: "no"` — see below |
+| `api` | 8080 | Built from `Dockerfile`. Serves the API **and** the SPA. `restart: "no"` — see below |
 | `dashboard` | 18888 | Aspire dashboard, consumes OTLP from `api` |
 
 | Surface | URL |
 |---|---|
+| **TicketManager UI** | <http://localhost:8080/> |
 | Scalar API browser | <http://localhost:8080/scalar> |
 | Health, per-check detail | <http://localhost:8080/health> |
 | Liveness | <http://localhost:8080/alive> |
@@ -155,7 +166,19 @@ scripts/verify.ps1          # smoke the running API; output feeds validation.md
 scripts/migrate.ps1         # add / apply / list migrations
 scripts/format.ps1          # CSharpier + Prettier across the repo
 scripts/token.ps1           # fresh dev bearer token → clipboard
+scripts/e2e.ps1             # drive the SPA in a browser; output feeds validation.md
 ```
+
+**Running the UI.** `scripts/up.ps1` then <http://localhost:8080/> is the whole thing — the image
+builds the SPA and the `api` container serves it. For an inner loop with hot reload, run the Vite dev
+server alongside it; it proxies `/api` to port 8080, so the stack still has to be up:
+
+```powershell
+npm --prefix ui run dev     # http://localhost:5173, proxying /api to :8080
+```
+
+Nothing is deployed anywhere. Local only, which is a [non-goal](architecture.md) rather than an
+omission.
 
 Raw equivalents, when a script is in the way:
 
@@ -180,6 +203,7 @@ Each script is a thin, predictable wrapper. Exit codes matter — hooks and the 
 | `migrate.ps1` | `add <Name>` \| `apply` \| `list` | migration succeeded | EF error | migration names applied |
 | `format.ps1` | `-Check` | formatted, or already clean | `-Check` and files need changes | changed file list |
 | `token.ps1` | `-Email <addr>` | token minted | API unreachable, or no such seeded user | the raw token, on stdout **alone** |
+| `e2e.ps1` | `-Grep <pattern>`, `-Headed`, `-BaseUrl` | every browser spec passed | any spec failed, stack down, or Playwright not installed | one line per step, mirroring `verify.ps1`'s chain block — paste into `validation.md` |
 
 `verify.ps1` is the one to understand properly: it is the **only** thing that proves the Postgres queries work, because no test touches the database. Its output is pasted verbatim into `validation.md`. See [testing-guide.md](testing-guide.md) for why the suite is arranged that way.
 
@@ -287,10 +311,15 @@ Going in this order matters: it means every layer is tested before the layer abo
 ## Build and Docker
 
 ```powershell
-docker compose build api          # multi-stage: SDK builds, runtime image ships
+docker compose build api          # three stages: Node builds the SPA, SDK builds the API, runtime ships
 docker compose up -d --build api  # rebuild and restart just the API
 ```
 
-A `docker build` failure that `dotnet build` did not catch is almost always a missing file in `.dockerignore`, or a path that is case-insensitive on Windows and case-sensitive in the Linux container.
+The `web` stage runs `npm ci` and `npm run build` in `ui/`, and the final stage copies `ui/dist` to
+`wwwroot` rather than routing it through `dotnet publish`. That keeps a generated `wwwroot` out of the
+source tree entirely, so the integration tier — which boots the same `Program` with **no** web root —
+behaves identically on every machine, and a CSS edit never invalidates the restore layer.
+
+A `docker build` failure that `dotnet build` did not catch is almost always a missing file in `.dockerignore`, or a path that is case-insensitive on Windows and case-sensitive in the Linux container. **`.dockerignore` is an allow-list**, so a new top-level directory is invisible to the build until it is named — `ui/` needed `!ui/` plus a re-exclusion of its `node_modules` and `dist`.
 
 **Docker builds and hosts. It does not run tests** — `scripts/test.ps1` runs on the host, in milliseconds, with no container involved.

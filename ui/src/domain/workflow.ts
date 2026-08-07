@@ -1,11 +1,9 @@
 import type { IssuePriority, IssueStatus, IssueType } from "../api/types";
 
-// Mirrors Domain/Issues/IssueWorkflow.cs, which stays authoritative. It is duplicated here because
-// the API publishes no allowed-transitions field and the issue detail screen must offer only the
-// legal moves - mockups/README.md calls that out as intended behaviour.
-//
-// The board deliberately does NOT read this. It posts every drop and surfaces the 409, so the one
-// screen where a drift between these two tables could hide is the one screen that cannot drift.
+// Mirrors Domain/Issues/IssueWorkflow.cs, which stays authoritative. Duplicated because the API
+// publishes no allowed-transitions field and the detail screen must offer only the legal moves. The
+// board deliberately does NOT read this - it posts every drop and surfaces the 409, so the screen where
+// a drift between the two tables could hide is the one screen that cannot drift.
 export const ALLOWED_TRANSITIONS: Record<IssueStatus, IssueStatus[]> = {
   Backlog: ["Todo"],
   Todo: ["Backlog", "InProgress"],

@@ -54,7 +54,11 @@ In Git Bash, substitute `grep` for `Select-String`. If `jq` is available, `docke
 | Paged results repeat or skip rows | The query's `OrderBy` | Non-deterministic sort with no unique tiebreaker |
 | `409` you did not expect | The transition table in `Domain/Issues/IssueWorkflow.cs` | A transition genuinely not allowed |
 | `401` on every request | `docker compose logs api` startup token line | Expired or wrong token — run `scripts/token.ps1` |
-| `401` on **one** path, others fine | The path itself, before the token | An unknown URL returns `404`, not `401` — so a `401` here means the route exists and refused you. If you expected `404`, check the catch-all in `Program.cs` is still `AllowAnonymous` |
+| `401` on **one** path, others fine | The path itself, before the token | An unknown URL returns `404`, not `401` — so a `401` here means the route exists and refused you. If you expected `404`, check both fallbacks in `Program.cs` are still `AllowAnonymous` |
+| A `.js` or `.css` URL returns `200` but the page is blank | `Program.cs` — is `UseStaticFiles` still **above** `UseRouting`? | Static files skips any request that already matched an endpoint, so below routing the SPA catch-all claims every asset and each one answers `200` carrying `index.html`. The status code looks perfect. `scripts/verify.ps1`'s `Test-SpaAssets` is what catches it |
+| `/api/<typo>` returns `200` and HTML | The `MapFallback("/api/{*path}")` row | Deleted or narrowed to `/api/v1/`, so the SPA fallback is answering API paths |
+| A deep link 404s on refresh but works when clicked | The `MapFallbackToFile` pattern | `{path}` instead of `{*path}` matches one segment only, so `/issues/TM-7` matches nothing — and then answers `401`, not `404` |
+| `401` on `/assets/*.js` | Pipeline order again | The bundle is anonymous by *position*, not by `.AllowAnonymous()`. Anything that moves static files below `UseAuthorization` hands it to the fallback policy |
 | `401` from `/scalar`, `/health` or `/alive` | Their `.AllowAnonymous()` in `Program.cs` | The authorization fallback policy applies to everything that does not opt out — including the API browser and the endpoint the compose healthcheck curls |
 | Dashboard empty | `docker compose ps dashboard`, then the API's OTLP config | Dashboard not up, or OTLP endpoint misconfigured |
 | Same stack trace three times | The code that logged it | Log-and-rethrow, which is banned — fix the code, not the log |
@@ -126,8 +130,13 @@ The Validate phase needs evidence from the running stack, not assertions that it
 docker compose ps                              # environment state
 scripts/test.ps1                               # counts, not "all passed"
 scripts/verify.ps1                             # per-probe output, pasted verbatim
+scripts/e2e.ps1                                # per-step browser output, pasted verbatim
 docker compose logs api --since 10m > evidence.log
 ```
+
+`e2e.ps1` runs **after** `verify.ps1`: its creates would otherwise perturb the paging walk. It is also
+the first thing here that turns a browser observation into agent-readable text — the Aspire dashboard
+stays a human-only surface, and any claim about *it* still needs a person to make it.
 
 `scripts/verify.ps1` output is the load-bearing part: it is the **only** proof the Postgres queries work. Make sure it exercises the queries the unit of work touched, not only its writes — a create returning `201` says nothing about a search filter that also changed.
 

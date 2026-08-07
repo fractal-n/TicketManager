@@ -23,11 +23,11 @@ export function IssueDetail() {
       setIssue(detail);
       setActivity(history.items);
 
-      // Only an Epic or a Story can have children at all, so the extra request is skipped for the
-      // two leaf types rather than fired and discarded. -> docs/architecture.md, hierarchy.
+      // Skipped for Task and Bug, which cannot have children. epicId is not epic-only: it matches the
+      // direct children and grandchildren of whatever id it is given, so a Story's tasks come back too.
       if (detail.type === "Epic" || detail.type === "Story") {
         const subtree = await api.searchIssues({ epicId: detail.id, pageSize: 100 });
-        setChildren(subtree.items.filter((candidate) => candidate.key !== detail.key));
+        setChildren(subtree.items);
       } else {
         setChildren([]);
       }
@@ -42,14 +42,20 @@ export function IssueDetail() {
 
   async function run(action: Promise<unknown>) {
     setError(null);
+
     try {
       await action;
-      await load();
     } catch (failure) {
       setError(
         failure instanceof ApiError ? failure.message : "The request failed. See the console.",
       );
+      return;
     }
+
+    // Reload outside the catch: once the server has accepted the change, a failed re-read is a stale
+    // screen rather than a rejected request, and reporting it as the latter would be a lie. load()
+    // sets its own error.
+    await load();
   }
 
   if (issue === null) {

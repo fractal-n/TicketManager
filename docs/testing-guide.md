@@ -11,6 +11,16 @@
 
 The whole suite runs in-process on the host, Docker-free, in milliseconds. `scripts/test.ps1` needs nothing running.
 
+**Playwright is not a fifth tier.** `tests/e2e/` holds browser specs run by `scripts/e2e.ps1`, and they
+sit beside `scripts/verify.ps1` as **Validate-phase evidence** rather than in the suite: they need the
+stack up, Node, and a browser binary, and `dotnet test` neither knows nor should know about them. That
+placement is what keeps `CLAUDE.md` rule 3 true word for word — no test touches a database, and these
+are not tests in that sense. **Do not "fix" rule 3 on account of them.**
+
+What they add over `verify.ps1` is the two things an HTTP prober structurally cannot reach: a parsed
+content type, and what a page does once its JavaScript runs. The drag is the case that needed both —
+see the third false-comfort shape below.
+
 Stack: **xUnit + Shouldly + Moq**. xUnit **v2 on VSTest**, deliberately: that is what keeps `test.ps1 -Filter` mapping to `--filter` and `--collect:"XPlat Code Coverage"` working as [development-guide.md](development-guide.md) documents them. v3 moves to Microsoft.Testing.Platform and changes both.
 
 ### The layer rules the compiler cannot enforce
@@ -41,6 +51,8 @@ So the risk is real and it is **per-query**, not one-time. The reason it still d
 1. **Every paged query appends a unique tiebreaker** (`.ThenBy(x => x.Id)`). Non-deterministic paging is the one failure a mock actively conceals — it returns a `List<>` in a stable order and Postgres makes no such promise.
 2. **`scripts/verify.ps1` must exercise the queries a unit of work touched**, not just its writes. A create that returns `201` proves nothing about the search filter you also changed.
 3. **A probe has to be able to fail.** Two shapes of false comfort showed up in TM-006, and both looked like coverage. A presence-only assertion cannot see a filter returning rows it should have excluded — `?status=Done` returning the whole table satisfies `BodyContains '"status":"Done"'` perfectly, which is what `BodyExcludes` exists for. And the alphabetical priority ordering above *also* puts `Critical` first, so "the top row is Critical" passes against it; only the Medium-before-Low pair discriminates. Where a probe guards something a test structurally cannot reach, break the implementation once and watch the probe go red before trusting it.
+
+   TM-009 added a third shape, and it is the purest yet: **a status-code probe is green when every asset answers with `index.html`.** Move `UseStaticFiles` below `UseRouting` and each `/assets/*.js` request returns `200` carrying the HTML page — the bundle never executes, the screen is blank, and all sixty-odd status-code rows in `verify.ps1` stay green. Only a body assertion can see it, which is what `Test-SpaAssets` is. A missing favicon fails the same way: `200`, wrong content.
 
 Also rejected: **EF's InMemory provider**. It has no foreign-key enforcement, no transactions, and different LINQ translation, so tests that pass against it can fail in the app. Microsoft advises against it for exactly this. If a database tier is ever added, it uses real Postgres, never InMemory.
 
